@@ -6520,7 +6520,7 @@ function plPlanesAccion(c, tLabel, titulo, filas) {
     ${PL_PLAN_COLS.map((col, i) => `<div style="position:absolute;left:${X0 + i * COLW}px;top:150px;width:${COLW}px;height:90px;display:flex;align-items:center;justify-content:center;gap:22px;">
       <span style="font:700 40px system-ui,sans-serif;color:#fff;">${col.t}</span><img src="${col.icon}" alt="" style="height:70px;width:auto;" /></div>`).join('')}
     <div style="position:absolute;left:110px;right:90px;top:256px;height:2px;background:rgba(255,255,255,.85);"></div>
-    ${pag.map(({ j, plan }, i) => {
+    ${pag.map(({ j, ev, plan }, i) => {
       const y = TOP + i * rowH, D = 110, R0 = D / 2, cid = `plpa${++plUid}`;
       const n = Math.max(1, ...PL_PLAN_COLS.map(col => plan[col.k].length));
       const fs = n > 5 ? 20 : n > 3 ? 23 : 26;
@@ -6532,7 +6532,7 @@ function plPlanesAccion(c, tLabel, titulo, filas) {
       return `<div style="position:absolute;left:0;top:${y}px;width:100%;height:${rowH}px;${i ? 'border-top:4px solid rgba(255,255,255,.9);' : ''}">
         ${foto}
         <div data-ir-ficha="${j.id}" title="Abrir su ficha" style="position:absolute;left:${20 + D + 16}px;top:50%;transform:translateY(-50%);width:${X0 - D - 50}px;font:600 34px system-ui,sans-serif;color:#fff;text-transform:uppercase;line-height:1.15;letter-spacing:1px;cursor:pointer;">${nombre}</div>
-        ${PL_PLAN_COLS.map((col, k) => `<ul style="position:absolute;left:${X0 + k * COLW + 10}px;top:0;width:${COLW - 30}px;height:100%;margin:0;padding:0 0 0 26px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;color:#fff;font:600 ${fs}px/1.35 system-ui,sans-serif;">${plan[col.k].map(t => `<li>${safeText(t)}</li>`).join('')}</ul>`).join('')}
+        ${PL_PLAN_COLS.map((col, k) => `<ul contenteditable="true" spellcheck="false" data-plan-j="${j.id}" data-plan-ev="${safeText(ev || '')}" data-plan-col="${col.k}" title="Escribe aquí (una línea por punto, máx. 7): se cambia también en su Ficha 2" style="position:absolute;left:${X0 + k * COLW + 10}px;top:0;width:${COLW - 30}px;height:100%;margin:0;padding:0 0 0 26px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;color:#fff;outline:none;font:600 ${fs}px/1.35 system-ui,sans-serif;">${plan[col.k].map(t => `<li>${safeText(t)}</li>`).join('')}</ul>`).join('')}
       </div>`;
     }).join('')}`, c.slate)).join('');
 }
@@ -7289,7 +7289,7 @@ async function renderPlantillaPresentacion(container) {
   lista.appendChild(planesHost);
   const dibujarPlanes = () => {
     planesHost.innerHTML = grupos.filter(g => g.items.length).map(g => {
-      const filas = g.items.filter(x => !x.dup).map(x => ({ j: x.j, plan: planDeJugador(x.j, x.prep.evSel?.eid || 'sin-evaluacion') }));
+      const filas = g.items.filter(x => !x.dup).map(x => ({ j: x.j, ev: x.prep.evSel?.eid || 'sin-evaluacion', plan: planDeJugador(x.j, x.prep.evSel?.eid || 'sin-evaluacion') }));
       return filas.length ? plPlanesAccion(c, t?.label || '', g.titulo, filas) : ''; // siempre (aunque aún no haya planes escritos)
     }).join('');
     planesHost.querySelectorAll('.pl-frame').forEach((f, i) => { f.dataset.plObs = `planes.${i}`; });
@@ -7301,6 +7301,31 @@ async function renderPlantillaPresentacion(container) {
     if (preps.some(x => x.j.id === e.detail?.jugId)) dibujarPlanes();
   };
   document.addEventListener('rm:textos-guardados', alGuardarTextos);
+  // Editar en el resumen: se guarda en el plan de la Ficha 2 del jugador (y se ve igual en su ficha y en todas partes).
+  planesHost.addEventListener('focusin', e => { const ul = e.target.closest?.('[data-plan-col]'); if (ul) ul.style.background = 'rgba(255,255,255,.07)'; });
+  planesHost.addEventListener('focusout', async e => {
+    const ul = e.target.closest?.('[data-plan-col]'); if (!ul) return;
+    ul.style.background = '';
+    const j = state.players.find(x => x.id === ul.dataset.planJ); if (!j) return;
+    const key = ul.dataset.planEv || 'sin-evaluacion', col = ul.dataset.planCol;
+    let lineas = ul.innerText.split('\n').map(x => x.trim()).filter(Boolean);
+    if (lineas.length > 7) { showError('Máximo 7 puntos por columna: se guardan los 7 primeros.'); lineas = lineas.slice(0, 7); }
+    const previo = j.fichaTextos?.[key] || {};
+    const planPrev = previo.plan || {};
+    if (JSON.stringify((planPrev[col] || []).map(x => String(x || '').trim()).filter(Boolean)) === JSON.stringify(lineas)) return;
+    const nuevo = { ...previo, plan: { ...planPrev, [col]: Array.from({ length: 7 }, (_, i) => lineas[i] || '') } };
+    ul.innerHTML = lineas.map(t => `<li>${safeText(t)}</li>`).join('');
+    // Su Ficha 2 en pantalla (también la duplicada en otra posición): mismas filas del plan.
+    lista.querySelectorAll(`[data-pl-obs^="j2.${CSS.escape(j.id)}"] li[data-plan="${col}"]`).forEach((li, i) => { li.textContent = nuevo.plan[col][i % 7] || ''; });
+    try {
+      await updateMapEntry('jugadores', j.id, 'fichaTextos', key, nuevo);
+      const fichaTextos = { ...(j.fichaTextos || {}), [key]: nuevo };
+      j.fichaTextos = fichaTextos;
+      setState({ players: state.players.map(x => x.id === j.id ? { ...x, fichaTextos } : x) });
+      preps.forEach(x => { if (x.j.id === j.id) x.j.fichaTextos = fichaTextos; });
+      showSuccess('Plan de acción guardado ✓', 1500);
+    } catch (err) { console.error(err); showError('No se pudo guardar el plan de acción.'); }
+  });
   estado.textContent = '';
   const reajustar = () => { ajustarSlides(lista); lista.querySelectorAll('.ficha-wrap').forEach(w => fitFichaToFrame(w)); obsAnchos(); };
   reajustar();
