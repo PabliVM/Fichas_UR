@@ -6555,7 +6555,7 @@ function plSeparadorPosicion(c, titulo, jugadores, f1Map) {
       const cy = TOP + fila * rowH + rowH / 2 - 12.5 * K;
       if (f1Map[j.id]) return plCardJugador(j, f1Map[j.id], cx / PL_W * 100, cy / PL_H * 100, K).replace('cursor:grab;', 'cursor:pointer;').replace(/ title="[^"]*"/, ` data-ir-ficha="${j.id}" title="Abrir su ficha"`);
       // Sin ficha: solo nombre (no hay notas que mostrar)
-      return `<div style="position:absolute;left:${x0}px;top:${cy}px;width:${slot}px;"><div class="pl-nombre" style="font-size:34px;">${safeText(`${j.nombre || ''} ${j.apellidos || ''}`.trim())}</div></div>`;
+      return `<div style="position:absolute;left:${x0}px;top:${cy}px;width:${slot}px;"><div class="pl-nombre" style="font-size:34px;">${safeText(nombreEnFicha(j))}</div></div>`;
     }).join('');
     return plSlide(`
     ${plCrest('left:40px;top:40px;')}
@@ -6571,7 +6571,7 @@ function plSeparadorPosicion(c, titulo, jugadores, f1Map) {
   const fotoH = Math.round(slot * (filas === 2 ? 1.0 : 1.15));
   const bloqueH = (fotoH + 130) * filas;
   const top0 = 330 + Math.max(0, (820 - bloqueH) / 2);
-  const partes = j => [String(j.nombre || '').trim(), String(j.apellidos || '').trim()].filter(Boolean);
+  const partes = j => String(j.nombreDeportivo || '').trim() ? [String(j.nombreDeportivo).trim()] : [String(j.nombre || '').trim(), String(j.apellidos || '').trim()].filter(Boolean); // nombre deportivo si lo tiene
   const celdas = jugadores.map((j, i) => {
     const fila = Math.floor(i / porFila), col = i % porFila;
     const enFila = fila === filas - 1 ? n - porFila * (filas - 1) : porFila;
