@@ -7413,7 +7413,7 @@ async function renderPlantillaPresentacion(container) {
     const els = [...lista.querySelectorAll('.pl-slide, .p1-detalle, .ficha-detalle')].filter(el => !el.closest('.pl-pendiente')); // páginas "por definir": nunca en el PDF
     if (!els.length) return;
     pdfBtn.disabled = true; pdfBtn.textContent = 'Generando PDF…';
-    try { await exportFichasAsPDF(els, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}.pdf`, (n, tot) => { pdfBtn.textContent = `Generando PDF ${n}/${tot}…`; }); }
+    try { await exportFichasAsPDF(els, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}.pdf`, (n, tot) => { pdfBtn.textContent = `Generando PDF ${Math.round((n - 1) / tot * 100)}%…`; }); }
     catch (err) { showError('No se pudo generar el PDF: ' + err.message); }
     finally { pdfBtn.disabled = false; pdfBtn.textContent = '⬇ PDF del equipo'; }
   });
@@ -7422,7 +7422,7 @@ async function renderPlantillaPresentacion(container) {
     const els = [...lista.querySelectorAll('.pl-slide, .p1-detalle, .ficha-detalle')].filter(el => !el.closest('.pl-pendiente'));
     if (!els.length) return;
     pptxBtn.disabled = true; pdfBtn.disabled = true;
-    try { await exportFichasAsPPTX(els, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}${evsEq.length === 1 ? '-' + String(evsEq[0].nombre || '').replace(/[^\w-]+/g, '') : ''}.pptx`, (n, tot) => { pptxBtn.textContent = `Generando ${n}/${tot}…`; }); }
+    try { await exportFichasAsPPTX(els, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}${evsEq.length === 1 ? '-' + String(evsEq[0].nombre || '').replace(/[^\w-]+/g, '') : ''}.pptx`, (n, tot) => { pptxBtn.textContent = `Generando PowerPoint ${Math.round((n - 1) / tot * 100)}%…`; }); }
     catch (err) { showError('No se pudo generar el PowerPoint: ' + err.message); }
     finally { pptxBtn.disabled = false; pdfBtn.disabled = false; pptxBtn.textContent = '⬇ PowerPoint'; }
   });
