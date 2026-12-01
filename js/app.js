@@ -7054,8 +7054,20 @@ async function renderPlantillaPresentacion(container) {
     // Todos los que faltan, en filas de 5 (luego se colocan a mano).
     campoHost.querySelector('#pl-campo-todos')?.addEventListener('click', async () => {
       const nuevo = { ...pos };
-      let n = Object.keys(nuevo).length;
-      libres.forEach(j => { nuevo[j.id] = { x: 10 + (n % 5) * 17, y: Math.min(92, 14 + Math.floor(n / 5) * 16) }; n++; });
+      // Cada uno cerca de la zona de su posición (portería propia a la izquierda); sin posición conocida, en fila abajo.
+      const ZONA = { portero: [9, [50]], central: [22, [38, 62]], lateral: [30, [14, 86]], mediocentro: [40, [50]], interior: [55, [32, 68]], extremo: [70, [14, 86]], delantero: [82, [50]] };
+      const posJ = j => { const k = String(j.positionKey || '').toLowerCase(); return ZONA[k] ? k : Object.keys(ZONA).find(z => k.includes(z)) || null; };
+      const cuenta = {};
+      jugs.filter(j => pos[j.id]).forEach(j => { const k = posJ(j); if (k) cuenta[k] = (cuenta[k] || 0) + 1; }); // los ya colocados también ocupan sitio
+      let sinPos = 0;
+      libres.forEach(j => {
+        const k = posJ(j);
+        if (!k) { nuevo[j.id] = { x: 10 + (sinPos % 6) * 15, y: 93 }; sinPos++; return; }
+        const [x, ys] = ZONA[k], i = cuenta[k] = (cuenta[k] || 0) + 1;
+        const base = ys[(i - 1) % ys.length], vuelta = Math.floor((i - 1) / ys.length); // 2.º de cada hueco: un poco desplazado
+        const dy = vuelta ? (vuelta % 2 ? 1 : -1) * Math.ceil(vuelta / 2) * 12 * (base > 50 ? -1 : 1) : 0;
+        nuevo[j.id] = { x: Math.min(92, x + (vuelta % 2) * 7), y: Math.max(10, Math.min(88, base + dy)) };
+      });
       await guardarCampo(nuevo);
       dibujarCampo();
     });
