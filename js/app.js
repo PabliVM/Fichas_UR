@@ -7290,7 +7290,7 @@ async function renderPlantillaPresentacion(container) {
   const dibujarPlanes = () => {
     planesHost.innerHTML = grupos.filter(g => g.items.length).map(g => {
       const filas = g.items.filter(x => !x.dup).map(x => ({ j: x.j, plan: planDeJugador(x.j, x.prep.evSel?.eid || 'sin-evaluacion') }));
-      return filas.some(f => PL_PLAN_COLS.some(col => f.plan[col.k].length)) ? plPlanesAccion(c, t?.label || '', g.titulo, filas) : '';
+      return filas.length ? plPlanesAccion(c, t?.label || '', g.titulo, filas) : ''; // siempre (aunque aún no haya planes escritos)
     }).join('');
     planesHost.querySelectorAll('.pl-frame').forEach((f, i) => { f.dataset.plObs = `planes.${i}`; });
     obsMontar(); ajustarSlides(lista);
@@ -7338,6 +7338,7 @@ async function renderPlantillaPresentacion(container) {
     { label: 'Mapa de nivel', ok: k => k.startsWith('mapa-') },
     { label: 'Campograma', ok: k => k === 'campo' },
     ...grupos.filter(g => g.items.length).map(g => ({ label: plPlural(g.titulo), ok: k => k === `sep.${g.titulo}` })),
+    { label: 'Planes de acción', ok: k => k.startsWith('planes.') },
   ];
   const irA = ok => {
     const u = [...lista.querySelectorAll('[data-pl-obs]')].find(x => ok(x.dataset.plObs)); if (!u) return;
