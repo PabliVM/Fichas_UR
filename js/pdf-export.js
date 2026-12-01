@@ -184,6 +184,7 @@ export async function exportFichasAsPDF(fichaEls, filename = 'fichas-jugador.pdf
     // JPEG, no PNG: con PNG a este tamaño el PDF salía de ~144MB y muchos visores no lo aguantan.
     // JPEG calidad 0.92 se ve igual y pesa un par de MB por página.
     doc.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', x, y, w, h);
+    canvas.width = 0; canvas.height = 0; // libera la memoria del lienzo (con muchas hojas, el navegador acababa dando hojas en blanco)
   }
   doc.save(filename);
 }
@@ -209,6 +210,7 @@ export async function exportFichasAsPPTX(fichaEls, filename = 'fichas.pptx', onP
     const slide = pptx.addSlide();
     slide.background = { color: '24313D' };
     slide.addImage({ data: canvas.toDataURL('image/jpeg', 0.92), x: (W - w) / 2, y: (H - h) / 2, w, h });
+    canvas.width = 0; canvas.height = 0;
   }
   await pptx.writeFile({ fileName: filename });
 }
