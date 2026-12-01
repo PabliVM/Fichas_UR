@@ -25,7 +25,7 @@ import { state, setState, DEFAULT_FICHA_COLORS, loadConfigFromFirestore, loadPla
 import { renderFichaDetalle, setGpsTolerance, condicionalScore, condicionalBaseScore, fitFichaToFrame, aplicarCirculoM } from './ficha-detalle.js';
 import { renderFichaPagina1 } from './ficha-pagina1.js';
 import { FICHA1_DEMO_DATA }   from './ficha-pagina1-demo-data.js';
-import { exportFichaAsPDF, exportFichasAsPDF } from './pdf-export.js';
+import { exportFichaAsPDF, exportFichasAsPDF, exportFichasAsPPTX } from './pdf-export.js';
 import { showError, showSuccess, safeText, fmtDec, fmtNota } from './utils.js';
 import { renderFichasEspejo } from './ficha-espejo-ui.js';
 import { buildCatalogo, slugify } from './ficha-espejo.js';
@@ -6848,6 +6848,7 @@ async function renderPlantillaPresentacion(container) {
         <span class="text-xs text-muted" id="pl-pres-estado">Cargando fichas…</span>
         <button class="btn btn-print-ficha" id="pl-pres-full" title="Pantalla completa: flechas del teclado para pasar de diapositiva, Esc para salir">▶ Presentar</button>
         <button class="btn btn-primary btn-print-ficha" id="pl-pres-pdf" disabled>⬇ PDF del equipo</button>
+        <button class="btn btn-print-ficha" id="pl-pres-pptx" disabled title="Las mismas hojas que el PDF, en PowerPoint (cada hoja como imagen)">⬇ PowerPoint</button>
       </div>
       <div class="flex gap-8 btn-print-ficha" style="align-items:center;flex-wrap:wrap;">
         <span class="text-xs text-muted" style="font-weight:700;letter-spacing:.5px;">IR A</span>
@@ -6890,7 +6891,7 @@ async function renderPlantillaPresentacion(container) {
   container.querySelector('#pl-notas-portada').addEventListener('change', e => { try { localStorage.setItem('rm-pl-notas-portada', e.target.checked ? '1' : '0'); } catch {} renderPlantillaPresentacion(container); });
   const lista = container.querySelector('#pl-pres-lista');
   const estado = container.querySelector('#pl-pres-estado');
-  const pdfBtn = container.querySelector('#pl-pres-pdf');
+  const pdfBtn = container.querySelector('#pl-pres-pdf'), pptxBtn = container.querySelector('#pl-pres-pptx');
   const addHTML = html => lista.insertAdjacentHTML('beforeend', html);
   plTextos = { ...(plantillasCache.find(d => d.id === plantillaDocId(temporada, '_portada'))?.textos || {}), ...(docP().textos || {}) };
   lista.addEventListener('paste', e => { if (e.target.closest?.('[data-pl-ed]')) { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); } });
@@ -7312,6 +7313,7 @@ async function renderPlantillaPresentacion(container) {
     }).observe(lista);
   }
   pdfBtn.disabled = false;
+  if (pptxBtn) pptxBtn.disabled = false;
   // Pantalla completa, diapositiva a diapositiva (flechas / botones). Las demás quedan ocultas.
   let cur = 0;
   const nav = document.createElement('div');
@@ -7414,6 +7416,15 @@ async function renderPlantillaPresentacion(container) {
     try { await exportFichasAsPDF(els, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}.pdf`, (n, tot) => { pdfBtn.textContent = `Generando PDF ${n}/${tot}…`; }); }
     catch (err) { showError('No se pudo generar el PDF: ' + err.message); }
     finally { pdfBtn.disabled = false; pdfBtn.textContent = '⬇ PDF del equipo'; }
+  });
+  pptxBtn?.addEventListener('click', async () => {
+    const evsEq = [...new Map(preps.filter(x => x.prep.evSel?.ev).map(x => [x.prep.evSel.eid, x.prep.evSel.ev])).values()];
+    const els = [...lista.querySelectorAll('.pl-slide, .p1-detalle, .ficha-detalle')].filter(el => !el.closest('.pl-pendiente'));
+    if (!els.length) return;
+    pptxBtn.disabled = true; pdfBtn.disabled = true;
+    try { await exportFichasAsPPTX(els, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}${evsEq.length === 1 ? '-' + String(evsEq[0].nombre || '').replace(/[^\w-]+/g, '') : ''}.pptx`, (n, tot) => { pptxBtn.textContent = `Generando ${n}/${tot}…`; }); }
+    catch (err) { showError('No se pudo generar el PowerPoint: ' + err.message); }
+    finally { pptxBtn.disabled = false; pdfBtn.disabled = false; pptxBtn.textContent = '⬇ PowerPoint'; }
   });
 }
 
