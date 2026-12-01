@@ -7411,7 +7411,7 @@ async function renderPlantillaPresentacion(container) {
     const els = [...lista.querySelectorAll('.pl-slide, .p1-detalle, .ficha-detalle')].filter(el => !el.closest('.pl-pendiente')); // páginas "por definir": nunca en el PDF
     if (!els.length) return;
     pdfBtn.disabled = true; pdfBtn.textContent = 'Generando PDF…';
-    try { await exportFichasAsPDF(els, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}.pdf`); }
+    try { await exportFichasAsPDF(els, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}.pdf`, (n, tot) => { pdfBtn.textContent = `Generando PDF ${n}/${tot}…`; }); }
     catch (err) { showError('No se pudo generar el PDF: ' + err.message); }
     finally { pdfBtn.disabled = false; pdfBtn.textContent = '⬇ PDF del equipo'; }
   });
