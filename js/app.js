@@ -556,7 +556,7 @@ function buildEvaluacionesListHTML() {
       registros = !r ? '<p class="text-xs text-muted mt-8">Cargando registros…</p>'
         : !r.registros.length ? '<p class="text-xs text-muted mt-8">Sin registros todavía en esta evaluación.</p>'
         : (() => { // una tabla por posición (cada una con sus columnas de encuesta)
-          const label = id => { const p = state.players.find(x => x.id === id); return p ? `${p.nombre} ${p.apellidos}` : '(sin identificar)'; };
+          const label = id => { const p = state.players.find(x => x.id === id); return p ? nombreVisibleNA(p) : '(sin identificar)'; };
           const orden = state.positions.map(p => p.key);
           // Filtro de equipo: el equipo del jugador o su plantilla de la temporada de la evaluación.
           const enEquipo = (jid, tk) => state.players.find(x => x.id === jid)?.teamKey === tk
@@ -688,7 +688,7 @@ function buildHuerfanosHTML() {
   if (!regHuerfanos) return `<div class="card" style="margin-top:12px;"><div class="card-body">${cab}</div></div>`;
   const regs = regHuerfanos.res.registros;
   if (!regs.length) return `<div class="card" style="margin-top:12px;"><div class="card-body">${cab}<p class="text-xs text-muted mt-8">✓ No hay registros sin evaluación.</p></div></div>`;
-  const label = id => { const p = state.players.find(x => x.id === id); return p ? `${p.nombre} ${p.apellidos}` : '(sin identificar)'; };
+  const label = id => { const p = state.players.find(x => x.id === id); return p ? nombreVisibleNA(p) : '(sin identificar)'; };
   const bloques = [...new Set(regs.map(r => r.posicionKey || ''))].map(pk => {
     const rs = regs.filter(r => (r.posicionKey || '') === pk);
     const pos = state.positions.find(p => p.key === pk)?.label || pk || 'Sin posición';
@@ -1449,7 +1449,7 @@ function buildBBDDResultadosHTML() {
 
   const jugadorLabel = id => {
     const p = state.players.find(x => x.id === id);
-    return p ? `${p.nombre} ${p.apellidos}` : '(sin identificar)';
+    return p ? nombreVisibleNA(p) : '(sin identificar)';
   };
 
   if (bbddFiltros.vista === 'individuales') {
@@ -1506,7 +1506,7 @@ function buildBBDDPanelHTML() {
           </div>
           <div class="field-group" style="min-width:180px;">
             <label class="label">Jugador</label>
-            <select class="select" id="bbdd-jugador"><option value="">— Todos —</option>${state.players.map(p => `<option value="${p.id}" ${bbddFiltros.jugadorId === p.id ? 'selected' : ''}>${safeText(p.nombre)} ${safeText(p.apellidos)}</option>`).join('')}</select>
+            <select class="select" id="bbdd-jugador"><option value="">— Todos —</option>${state.players.map(p => `<option value="${p.id}" ${bbddFiltros.jugadorId === p.id ? 'selected' : ''}>${safeText(nombreVisibleNA(p))}</option>`).join('')}</select>
           </div>
           <div class="field-group" style="min-width:160px;">
             <label class="label">Evaluador</label>
@@ -1602,7 +1602,7 @@ function wireRegistrosTabla(container, res, rerender) {
       const reg = (res()?.registros || []).find(r => r.id === btn.dataset.regBorrar);
       if (!reg) return;
       const p = state.players.find(x => x.id === reg.jugadorId);
-      const quien = p ? `${p.nombre} ${p.apellidos}` : '(sin identificar)';
+      const quien = p ? nombreVisibleNA(p) : '(sin identificar)';
       if (!confirm(`¿Borrar solo este registro?\n\nJugador: ${quien}\nEvaluador: ${reg.evaluador || '—'}\n\nEl resto de la evaluación no se toca.`)) return;
       try {
         await eliminarRegistro(reg.id);
@@ -1705,7 +1705,7 @@ function buildComparativasHTML() {
         <div class="flex gap-12" style="flex-wrap:wrap;">
           <div class="field-group" style="min-width:200px;">
             <label class="label">Jugador</label>
-            <select class="select" id="comp-jugador"><option value="">— Elige —</option>${state.players.map(p => `<option value="${p.id}" ${compJugadorId === p.id ? 'selected' : ''}>${safeText(p.nombre)} ${safeText(p.apellidos)}</option>`).join('')}</select>
+            <select class="select" id="comp-jugador"><option value="">— Elige —</option>${state.players.map(p => `<option value="${p.id}" ${compJugadorId === p.id ? 'selected' : ''}>${safeText(nombreVisibleNA(p))}</option>`).join('')}</select>
           </div>
           <div class="field-group" style="min-width:200px;">
             <label class="label">Evaluación</label>
@@ -1936,7 +1936,7 @@ function renderPendientes(wrap) {
     <div style="overflow-x:auto;"><table class="table table-compact">
       <thead><tr><th>Jugador</th><th>Falta</th><th>F. nacimiento</th><th>Años club</th><th>Equipo</th><th>Posición</th><th>Lateralidad</th><th>Altura (m)</th><th>Peso (kg)</th><th></th></tr></thead>
       <tbody>${jugs.map(p => `<tr>
-        <td style="font-weight:700;white-space:nowrap;" data-ir-ficha="${p.id}" title="Abrir su ficha">${safeText(nombreCompleto(p))}</td>
+        <td style="font-weight:700;white-space:nowrap;" data-ir-ficha="${p.id}" title="Abrir su ficha">${safeText(nombreVisible(p))}</td>
         <td class="text-xs" style="color:#b45309;">${faltan(p).map(c => safeText(c.l)).join(', ')}</td>
         <td>${inp(p, 'birthDate', 'date', '', p.birthDate)}</td>
         <td>${inp(p, 'aniosClub', 'text', 'placeholder="3 o 2+3"', aniosEnClub(p))}</td>
@@ -2838,7 +2838,7 @@ async function cargarReferencia(container, p, evSel) {
       if (!j || !evalId) { jugRefCache[key] = { label: 'Comparación: elige jugador y evaluación' }; return; }
       regsF = await queryRegistros({ jugadorId: jugId, evaluacionId: evalId });
       const ev = (regEvaluaciones || []).find(e => e.id === evalId);
-      label = `Comparado con: ${`${j.nombre || ''} ${j.apellidos || ''}`.trim()} · ${ev ? `${ev.temporada} ${ev.nombre}` : ''}`;
+      label = `Comparado con: ${nombreVisibleNA(j)} · ${ev ? `${ev.temporada} ${ev.nombre}` : ''}`;
     } else {
       // Siempre misma posición; "esta evaluación" la acota además a la evaluación abierta.
       const filtros = { posicionKey: evSel.posKey, ...(when === 'eval' ? { evaluacionId: evSel.eid } : when.startsWith('temp:') ? { temporada: when.slice(5) } : {}) };
@@ -3021,7 +3021,7 @@ function renderFichaJugador(container, p) {
         </select>` : ''}
         ${jugRef.who === 'jug' ? `<select class="select" id="jug-ref-jug" style="max-width:260px;">
           <option value="">Jugador…</option>
-          ${[...state.players].sort((a, b) => `${a.apellidos} ${a.nombre}`.localeCompare(`${b.apellidos} ${b.nombre}`)).map(x => `<option value="${x.id}" ${x.id === jugRef.jugId ? 'selected' : ''}>${safeText(`${x.apellidos || ''}, ${x.nombre || ''}`)}</option>`).join('')}
+          ${[...state.players].sort((a, b) => `${a.apellidos} ${a.nombre}`.localeCompare(`${b.apellidos} ${b.nombre}`)).map(x => `<option value="${x.id}" ${x.id === jugRef.jugId ? 'selected' : ''}>${safeText(nombreVisible(x))}</option>`).join('')}
         </select>
         <select class="select" id="jug-ref-eval" style="max-width:260px;">
           <option value="">Evaluación…</option>
@@ -4087,7 +4087,7 @@ function renderPanelJugadores(container) {
   });
   container.querySelector('#jug-fix-equipo')?.addEventListener('click', async e => {
     const lista = arreglosSinEquipo(jugadoresListado()).equipo;
-    if (!confirm(`¿Poner a ${lista.length} jugadores el equipo de su plantilla?\n\n${lista.map(x => `${nombreCompleto(x.p)} → ${TEAMS.find(t => t.key === x.teamKey)?.label}`).join('\n')}`)) return;
+    if (!confirm(`¿Poner a ${lista.length} jugadores el equipo de su plantilla?\n\n${lista.map(x => `${nombreVisible(x.p)} → ${TEAMS.find(t => t.key === x.teamKey)?.label}`).join('\n')}`)) return;
     e.currentTarget.disabled = true;
     let n = 0; for (const x of lista) { try { await guardarCampoJugador(x.p.id, 'teamKey', x.teamKey); n++; } catch (err) { console.error(err); } }
     showSuccess(`Equipo puesto a ${n} jugadores.`); renderPanelJugadores(container);
@@ -4369,7 +4369,7 @@ function renderPanelJugadores(container) {
         if (!isFirebaseUnconfigured()) await updateDocument('jugadores', j.id, patch);
         setState({ players: state.players.map(p => p.id === j.id ? { ...p, ...patch } : p) });
         ok++;
-      } catch (err) { console.error('[Condicional] Mover', j.id, err); fallos.push(nombreCompleto(j)); }
+      } catch (err) { console.error('[Condicional] Mover', j.id, err); fallos.push(nombreVisible(j)); }
     }
     renderPanelJugadores(container);
     if (ok) showSuccess(`Datos condicionales de ${ok} jugador${ok === 1 ? '' : 'es'} movidos a "${nombreEv(a)}".`);
@@ -4443,7 +4443,7 @@ function renderPanelJugadores(container) {
         ok++;
       } catch (err) {
         console.error('[Condicional] Guardar', id, err);
-        fallos.push(nombreCompleto(prev));
+        fallos.push(nombreVisible(prev));
       }
     }
     condImport = null;
@@ -5787,6 +5787,9 @@ let plRefModo = 'team';   // comparación de las medias en la Presentación: 'te
 const nombreEnFicha = j => String(j?.nombreDeportivo || '').trim() || `${j?.nombre || ''} ${j?.apellidos || ''}`.trim();
 const rotuloCorto = j => (String(j?.nombreDeportivo || '').trim() || String(j?.apellidos || j?.nombre || '').trim()).toUpperCase();
 const nombreCompleto = j => `${j.apellidos || ''}, ${j.nombre || ''}`.replace(/^, |, $/g, '').trim();
+// En toda la app sale el nombre deportivo si lo tiene; el completo solo en el listado de Jugadores, su ficha y al identificar/unir/borrar.
+const nombreVisible = j => String(j?.nombreDeportivo || '').trim() || nombreCompleto(j);
+const nombreVisibleNA = j => String(j?.nombreDeportivo || '').trim() || `${j?.nombre || ''} ${j?.apellidos || ''}`.trim(); // «Nombre Apellidos»
 const ordenJugadores = (a, b) => `${a.apellidos} ${a.nombre}`.localeCompare(`${b.apellidos} ${b.nombre}`, 'es');
 const ordenPorNombre = (a, b) => `${a.nombre || ''} ${a.apellidos || ''}`.trim().localeCompare(`${b.nombre || ''} ${b.apellidos || ''}`.trim(), 'es'); // listado de Jugadores
 // Orden de las posiciones en el listado filtrado por equipo (se reconoce por la clave o el nombre de Configuración). Sin posición, al final.
@@ -5921,7 +5924,7 @@ function renderPanelPlantillas(container) {
   if (plVista.modo === 'datos') return renderPlantillaDatos(container);
   if (plVista.modo === 'pres') return renderPlantillaPresentacion(container);
   const docDe = teamKey => plantillasCache.find(d => d.id === plantillaDocId(plantillaTemporada, teamKey));
-  const nombreDe = id => { const j = state.players.find(x => x.id === id); return j ? `${j.nombre || ''} ${j.apellidos || ''}`.trim() : '(jugador eliminado)'; }; // nombre primero
+  const nombreDe = id => { const j = state.players.find(x => x.id === id); return j ? nombreVisibleNA(j) : '(jugador eliminado)'; }; // nombre primero
   const todos = [...state.players].sort(ordenJugadores);
 
   container.innerHTML = `
@@ -5942,7 +5945,7 @@ function renderPanelPlantillas(container) {
         const campo = ids.length - porteros;
         const columnas = [...state.positions.map(p => ({ key: p.key, abrev: posAbrev(p.label), titulo: p.label })), ...(ids.some(id => colDe(id) === '_sin') ? [{ key: '_sin', abrev: '—', titulo: 'Sin posición' }] : [])];
         const pj = id => state.players.find(x => x.id === id);
-        const corto = j => `${j?.nombre || ''} ${String(j?.apellidos || '').trim().split(/\s+/)[0] || ''}`.trim() || '(jugador eliminado)';
+        const corto = j => String(j?.nombreDeportivo || '').trim() || `${j?.nombre || ''} ${String(j?.apellidos || '').trim().split(/\s+/)[0] || ''}`.trim() || '(jugador eliminado)';
         const iniciales = j => `${(j?.nombre || '?')[0] || ''}${(j?.apellidos || '')[0] || ''}`.toUpperCase();
         const colorLinea = key => { const k = normalizeTxt(key); return k === '_sin' ? '#94a3b8' : /porter/.test(k) ? '#d4a63a' : /central|lateral|defens/.test(k) ? '#1d4ed8' : /medio|interior|pivote|centrocamp/.test(k) ? '#1f6b2a' : '#b91c1c'; };
         const extrasDe = id => (pj(id)?.posicionesExtra || []).filter(k => state.positions.some(p => p.key === k));
@@ -5959,7 +5962,7 @@ function renderPanelPlantillas(container) {
             <summary class="text-xs" style="list-style:none;cursor:pointer;border:1px dashed var(--border-emphasis, #cbd5e1);border-radius:8px;padding:5px;text-align:center;color:var(--text-muted);">+ Añadir</summary>
             <div class="card" style="position:absolute;left:0;top:calc(100% + 4px);z-index:20;margin:0;padding:10px;width:280px;display:flex;flex-direction:column;gap:6px;box-shadow:0 8px 24px rgba(15,23,42,.18);">
               <div class="text-xs" style="font-weight:800;color:var(--blue-600, #1d4ed8);">+ AÑADIR A ${safeText(plPlural(col.titulo).toUpperCase())}</div>
-              <div class="flex gap-8"><select class="select" data-pl-sel="${t.key}|${col.key}" style="flex:1;min-width:0;"><option value="">Elegir jugador…</option>${libresPos.map(j => `<option value="${j.id}">${safeText(nombreCompleto(j))}</option>`).join('')}</select>
+              <div class="flex gap-8"><select class="select" data-pl-sel="${t.key}|${col.key}" style="flex:1;min-width:0;"><option value="">Elegir jugador…</option>${libresPos.map(j => `<option value="${j.id}">${safeText(nombreVisible(j))}</option>`).join('')}</select>
               <button class="btn btn-sm btn-primary" data-pl-add="${t.key}|${col.key}">Añadir</button></div>
               <div class="text-xs text-muted">o pega una lista (uno por línea; crea los que no existan):</div>
               <textarea class="input" data-pl-lista="${t.key}|${col.key}" rows="4" style="width:100%;font-size:12px;" placeholder="Apellidos, Nombre&#10;o: Nombre Apellidos"></textarea>
@@ -6067,7 +6070,7 @@ function renderPanelPlantillas(container) {
           }
         }
         const posTxt = destino ? state.positions.find(p => p.key === destino)?.label || destino : 'sin posición';
-        showSuccess(`${nombreCompleto(j)} ${dup ? '+' : '→'} ${[cambiaEq ? TEAMS.find(x => x.key === equipo)?.label || equipo : '', cambiaPos ? posTxt : ''].filter(Boolean).join(' · ')}`);
+        showSuccess(`${nombreVisible(j)} ${dup ? '+' : '→'} ${[cambiaEq ? TEAMS.find(x => x.key === equipo)?.label || equipo : '', cambiaPos ? posTxt : ''].filter(Boolean).join(' · ')}`);
       } catch (err) { console.error('[Firestore] Mover jugador:', err); showError('No se pudo guardar el cambio.'); }
       preservandoScroll(() => renderPanelPlantillas(container));
     });
@@ -6205,12 +6208,12 @@ function autoGuardarTextosFicha(roots, guardar, btn = null) {
 /** «✨ Proponer descripción»: la IA redacta la descripción de la Ficha 1 (no se guarda sola; luego «Guardar textos»). */
 async function proponerDescripcion(btn, descEl, p, evSel, aspectosTxt, btnGuardar = null) {
   if (!descEl) return;
-  if (descEl.innerText.trim() && !confirm(`Ya hay una descripción de ${nombreCompleto(p)}. ¿Sustituirla por la propuesta?`)) return;
+  if (descEl.innerText.trim() && !confirm(`Ya hay una descripción de ${nombreVisible(p)}. ¿Sustituirla por la propuesta?`)) return;
   const fPos = evSel?.posKey || p.positionKey, comp = evSel?.media?.porCompetencia || {};
   const apc = buildAspectoPorCompetencia(state, fPos);
   const notas = Object.entries(comp).filter(([, v]) => typeof v === 'number')
     .map(([c, v]) => ({ competencia: c, bloque: apc[c] || 'perfil', nota: Math.round(v * 100) / 100 }));
-  if (!notas.length) { showError(`${nombreCompleto(p)} no tiene notas en esta evaluación: no hay con qué escribir la descripción.`); return; }
+  if (!notas.length) { showError(`${nombreVisible(p)} no tiene notas en esta evaluación: no hay con qué escribir la descripción.`); return; }
   const limpia = arr => (arr || []).filter(Boolean);
   const f1 = buildFicha1RealData(fPos, evSel?.media || null, p, aspectosTxt, evSel?.eid);
   const r2 = v => (typeof v === 'number' && !Number.isNaN(v) ? Math.round(v * 100) / 100 : null);
@@ -7024,7 +7027,7 @@ async function renderPlantillaPresentacion(container) {
     campoHost.innerHTML = `
       <div class="flex gap-8 mb-8 btn-print-ficha" style="align-items:center;flex-wrap:wrap;">
         <b>Campograma</b>
-        <select class="select" id="pl-campo-sel" style="max-width:260px;"><option value="">Añadir jugador al campo…</option>${libres.map(j => `<option value="${j.id}">${safeText(nombreCompleto(j))}</option>`).join('')}</select>
+        <select class="select" id="pl-campo-sel" style="max-width:260px;"><option value="">Añadir jugador al campo…</option>${libres.map(j => `<option value="${j.id}">${safeText(nombreVisible(j))}</option>`).join('')}</select>
         <button class="btn btn-sm btn-primary" id="pl-campo-add">Añadir</button>
         ${libres.length ? `<button class="btn btn-sm" id="pl-campo-todos">Añadir todos (${libres.length})</button>` : ''}
         ${colocados.length ? `<button class="btn btn-sm" id="pl-campo-quitar" style="color:#b91c1c;">Quitar todos (${colocados.length})</button>` : ''}
@@ -7135,7 +7138,7 @@ async function renderPlantillaPresentacion(container) {
         const bloques = (plMapaModo === 'rp' ? ['r', 'p'] : [plMapaModo]).map(m => ({ m, js: sinNota(m) })).filter(b => b.js.length);
         return bloques.length ? `<div class="card btn-print-ficha pl-pend mb-16" style="margin-top:4px;"><div class="card-body">${bloques.map(b => `
           <div class="text-sm mb-8"><b>Pendientes de evaluar (${b.m === 'p' ? 'Proyección' : 'Rendimiento'}) · ${b.js.length}</b> <span class="text-xs text-muted">— no salen en la diapositiva</span></div>
-          <div class="flex gap-8 mb-8" style="flex-wrap:wrap;">${b.js.map(j => `<span data-ir-ficha="${j.id}" title="Abrir su ficha" style="background:var(--bg-hover);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600;">${safeText(`${j.nombre || ''} ${j.apellidos || ''}`.trim())}</span>`).join('')}</div>`).join('')}
+          <div class="flex gap-8 mb-8" style="flex-wrap:wrap;">${b.js.map(j => `<span data-ir-ficha="${j.id}" title="Abrir su ficha" style="background:var(--bg-hover);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600;">${safeText(nombreVisibleNA(j))}</span>`).join('')}</div>`).join('')}
         </div></div>` : '';
       })()}`;
     mapaHost.querySelector('#pl-mapa-modo').addEventListener('change', e => { plMapaModo = e.target.value; dibujarMapa(); });
@@ -7260,7 +7263,7 @@ async function renderPlantillaPresentacion(container) {
       sec.className = 'mb-16';
       sec.innerHTML = `
         <div class="flex gap-8 mb-8 btn-print-ficha" style="align-items:center;flex-wrap:wrap;">
-          <b style="font-size:18px;" data-ir-ficha="${j.id}" data-ir-ev="${safeText(prep.evSel?.eid || '')}" data-ir-pestana="fichas" title="Abrir su ficha">${safeText(nombreCompleto(j))}</b>
+          <b style="font-size:18px;" data-ir-ficha="${j.id}" data-ir-ev="${safeText(prep.evSel?.eid || '')}" data-ir-pestana="fichas" title="Abrir su ficha">${safeText(nombreVisible(j))}</b>
           <span class="text-xs text-muted">${safeText(prep.evSel ? `${prep.evSel.ev.temporada} · ${prep.evSel.ev.nombre}` : 'Sin evaluaciones')}</span>
           ${prep.avisoPos && !dup ? `<span class="text-xs" style="color:#b45309;font-weight:700;">⚠ Varias posiciones · Ficha como</span>
             <select class="select btn-print-ficha" data-pr-pos="${j.id}" style="width:auto;" title="${safeText(prep.avisoPos)}">${Object.entries(prep.evSel?.posConteo || {}).sort((a, b) => b[1] - a[1]).map(([k, c]) => `<option value="${safeText(k)}" ${k === prep.fPos && j.fichaPosPorEval?.[prep.evSel?.eid] !== 'ambas' ? 'selected' : ''}>${safeText(nombrePos(k))} (${c})</option>`).join('')}<option value="ambas" ${j.fichaPosPorEval?.[prep.evSel?.eid] === 'ambas' ? 'selected' : ''}>Las dos</option></select>` : ''}
@@ -7289,7 +7292,7 @@ async function renderPlantillaPresentacion(container) {
       sec.querySelector('[data-pr-pos]')?.addEventListener('change', async e => {
         const eid = prep.evSel?.eid, pos = e.target.value; if (!eid) return;
         j.fichaPosPorEval = { ...(j.fichaPosPorEval || {}), [eid]: pos };
-        try { await updateMapEntry('jugadores', j.id, 'fichaPosPorEval', eid, pos); showSuccess(pos === 'ambas' ? `${nombreCompleto(j)}: en las dos posiciones.` : `${nombreCompleto(j)}: como ${nombrePos(pos)}.`); }
+        try { await updateMapEntry('jugadores', j.id, 'fichaPosPorEval', eid, pos); showSuccess(pos === 'ambas' ? `${nombreVisible(j)}: en las dos posiciones.` : `${nombreVisible(j)}: como ${nombrePos(pos)}.`); }
         catch (err) { console.error(err); showError('No se pudo guardar la posición de la ficha.'); return; }
         const y = window.scrollY; await renderPlantillaPresentacion(container); window.scrollTo(0, y);
       });
@@ -7583,7 +7586,7 @@ function editarNotaRP(el) {
   m.className = 'rm-menu-rp';
   m.style.cssText = `position:fixed;z-index:2000;left:${Math.max(8, Math.min(rc.left, window.innerWidth - 280))}px;top:${Math.max(8, Math.min(rc.bottom + 6, window.innerHeight - 190))}px;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:10px;padding:10px;box-shadow:0 8px 24px rgba(15,23,42,.25);font:13px system-ui,sans-serif;width:260px;`;
   const sel = on => on ? 'border:2px solid #111;font-weight:800;' : 'border:1px solid #cbd5e1;';
-  m.innerHTML = `<div style="font-weight:800;margin-bottom:8px;">${nombre} · ${safeText(nombreCompleto(j))}</div>
+  m.innerHTML = `<div style="font-weight:800;margin-bottom:8px;">${nombre} · ${safeText(nombreVisible(j))}</div>
     <button type="button" data-rp-media style="width:100%;padding:6px;border-radius:8px;background:#f8fafc;cursor:pointer;margin-bottom:8px;${sel(actualM == null)}">Media de las encuestas (${safeText(auto || 'sin nota')})</button>
     <div style="display:flex;gap:6px;align-items:center;">
       <input type="text" inputmode="decimal" data-rp-num placeholder="0-5" value="${actualM != null ? fmtNota(actualM) : ''}" style="width:70px;padding:5px 8px;border-radius:8px;text-align:center;font-weight:800;${sel(actualM != null)}" />
