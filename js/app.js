@@ -7412,8 +7412,9 @@ async function renderPlantillaPresentacion(container) {
     lista.querySelectorAll('.pl-frame').forEach(f => { f.dataset.pie = pieEq; });
     const els = [...lista.querySelectorAll('.pl-slide, .p1-detalle, .ficha-detalle')].filter(el => !el.closest('.pl-pendiente')); // páginas "por definir": nunca en el PDF
     if (!els.length) return;
+    const elegidas = await elegirPaginas(els, 'PDF'); if (!elegidas) return;
     pdfBtn.disabled = true; pdfBtn.textContent = 'Generando PDF…';
-    try { await exportFichasAsPDF(els, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}.pdf`, (n, tot) => { pdfBtn.textContent = `Generando PDF ${Math.round((n - 1) / tot * 100)}%…`; }); }
+    try { await exportFichasAsPDF(elegidas, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}.pdf`, (n, tot) => { pdfBtn.textContent = `Generando PDF ${Math.round((n - 1) / tot * 100)}%…`; }); }
     catch (err) { showError('No se pudo generar el PDF: ' + err.message); }
     finally { pdfBtn.disabled = false; pdfBtn.textContent = '⬇ PDF del equipo'; }
   });
@@ -7421,10 +7422,73 @@ async function renderPlantillaPresentacion(container) {
     const evsEq = [...new Map(preps.filter(x => x.prep.evSel?.ev).map(x => [x.prep.evSel.eid, x.prep.evSel.ev])).values()];
     const els = [...lista.querySelectorAll('.pl-slide, .p1-detalle, .ficha-detalle')].filter(el => !el.closest('.pl-pendiente'));
     if (!els.length) return;
+    const elegidas = await elegirPaginas(els, 'PowerPoint'); if (!elegidas) return;
     pptxBtn.disabled = true; pdfBtn.disabled = true;
-    try { await exportFichasAsPPTX(els, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}${evsEq.length === 1 ? '-' + String(evsEq[0].nombre || '').replace(/[^\w-]+/g, '') : ''}.pptx`, (n, tot) => { pptxBtn.textContent = `Generando PowerPoint ${Math.round((n - 1) / tot * 100)}%…`; }); }
+    try { await exportFichasAsPPTX(elegidas, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}${evsEq.length === 1 ? '-' + String(evsEq[0].nombre || '').replace(/[^\w-]+/g, '') : ''}.pptx`, (n, tot) => { pptxBtn.textContent = `Generando PowerPoint ${Math.round((n - 1) / tot * 100)}%…`; }); }
     catch (err) { showError('No se pudo generar el PowerPoint: ' + err.message); }
     finally { pptxBtn.disabled = false; pdfBtn.disabled = false; pptxBtn.textContent = '⬇ PowerPoint'; }
+  });
+}
+
+// Organizador de páginas antes de descargar: miniaturas de todas las hojas con un tick azul debajo; salen solo las marcadas.
+// → Promise con las hojas elegidas (en su orden) o null si se cancela.
+function elegirPaginas(els, formato) {
+  return new Promise(resolve => {
+    const ov = document.createElement('div');
+    ov.className = 'rm-org-pag';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:3000;background:#141d26;display:flex;flex-direction:column;font-family:system-ui,sans-serif;color:#fff;';
+    const TW = 190;
+    ov.innerHTML = `
+      <div style="display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid rgba(255,255,255,.12);flex-wrap:wrap;">
+        <b style="font-size:17px;">Organizar páginas · ${formato}</b>
+        <span data-cnt style="font-size:13px;opacity:.8;"></span>
+        <span style="flex:1;"></span>
+        <button type="button" data-todas class="btn btn-sm">Marcar todas</button>
+        <button type="button" data-ninguna class="btn btn-sm">Desmarcar todas</button>
+        <button type="button" data-cancelar class="btn btn-sm">Cancelar</button>
+        <button type="button" data-ok class="btn btn-primary">⬇ Descargar ${formato}</button>
+      </div>
+      <div data-grid style="flex:1;overflow:auto;padding:22px;display:grid;grid-template-columns:repeat(auto-fill,minmax(${TW + 20}px,1fr));gap:22px 14px;align-content:start;"></div>`;
+    const grid = ov.querySelector('[data-grid]');
+    const marcadas = els.map(() => true);
+    els.forEach((el, i) => {
+      const w = el.offsetWidth || 1920, h = el.offsetHeight || 1337, k = TW / w;
+      const celda = document.createElement('div');
+      celda.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;';
+      const marco = document.createElement('div');
+      marco.style.cssText = `width:${TW}px;height:${Math.round(h * k)}px;overflow:hidden;position:relative;border-radius:4px;outline:3px solid #2563eb;outline-offset:2px;background:#24313d;`;
+      const clon = el.cloneNode(true);
+      clon.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); clon.removeAttribute('id');
+      clon.style.cssText += `;position:absolute;left:0;top:0;transform:scale(${k});transform-origin:top left;pointer-events:none;margin:0;`;
+      marco.appendChild(clon);
+      const pie = document.createElement('div');
+      pie.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:13px;';
+      pie.innerHTML = `<span data-tick style="width:20px;height:20px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;"></span><span>${i + 1}</span>`;
+      celda.append(marco, pie);
+      const pintar = () => {
+        const on = marcadas[i], t = pie.querySelector('[data-tick]');
+        t.style.background = on ? '#2563eb' : 'transparent'; t.style.border = on ? '2px solid #2563eb' : '2px solid rgba(255,255,255,.6)'; t.textContent = on ? '✓' : '';
+        marco.style.outlineColor = on ? '#2563eb' : 'transparent'; marco.style.opacity = on ? '1' : '.35';
+      };
+      celda.addEventListener('click', () => { marcadas[i] = !marcadas[i]; pintar(); contar(); });
+      celda._pintar = pintar; pintar();
+      grid.appendChild(celda);
+    });
+    const contar = () => {
+      const n = marcadas.filter(Boolean).length;
+      ov.querySelector('[data-cnt]').textContent = `${n} de ${els.length} páginas`;
+      ov.querySelector('[data-ok]').disabled = !n;
+    };
+    const todas = v => { marcadas.fill(v); [...grid.children].forEach(c => c._pintar()); contar(); };
+    const cerrar = res => { ov.remove(); document.removeEventListener('keydown', esc); resolve(res); };
+    const esc = e => { if (e.key === 'Escape') cerrar(null); };
+    ov.querySelector('[data-todas]').addEventListener('click', () => todas(true));
+    ov.querySelector('[data-ninguna]').addEventListener('click', () => todas(false));
+    ov.querySelector('[data-cancelar]').addEventListener('click', () => cerrar(null));
+    ov.querySelector('[data-ok]').addEventListener('click', () => cerrar(els.filter((_, i) => marcadas[i])));
+    document.addEventListener('keydown', esc);
+    contar();
+    document.body.appendChild(ov);
   });
 }
 
