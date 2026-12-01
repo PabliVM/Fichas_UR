@@ -30,11 +30,15 @@ import { buildRadarSVG } from './radar-chart.js';
  * regla y tolerancia que los iconos): manda lo que más haya (más ✔ verde · empate amarillo · más ✘ rojo), ver notaDeSimbolos.
  * Sin ningún icono → null (sin color).
  */
+// Notas de 1 a 5 (Índice lesional, Perfil físico, Edad madurativa): 5 = ✔ · 3-4 = ▬ · 1-2 = ✘.
+const simboloEscala5 = v => (v == null || Number.isNaN(v)) ? null : v >= 5 ? 'ok' : v >= 3 ? 'dash' : 'fail';
+
 export function condicionalScore(items, tolerance) {
   const tol = Number.isFinite(Number(tolerance)) && Number(tolerance) >= 0 ? Number(tolerance) : _gpsTolerance;
   let ok = 0, dash = 0, fail = 0;
   (items || []).forEach(it => {
     const v = it.valueB == null || it.valueB === '' ? null : Number(String(it.valueB).replace(',', '.'));
+    if (it.escala5) { const st = simboloEscala5(v); if (st === 'ok') ok++; else if (st === 'fail') fail++; else if (st === 'dash') dash++; return; }
     const r = it.refA == null || it.refA === '' ? null : Number(String(it.refA).replace(',', '.'));
     if (v == null || r == null || Number.isNaN(v) || Number.isNaN(r)) return;
     const diff = Math.round((v - r) * 100) / 100;
@@ -268,7 +272,7 @@ function buildCondicionalBlock({ title, rp, items, pos }) {
   `;
 
   const rows = items.map((item, i) => `
-    <div class="gps-row" data-row="${i}" data-ref-a="${item.refA ?? ''}">
+    <div class="gps-row" data-row="${i}" data-ref-a="${item.refA ?? ''}"${item.escala5 ? ' data-escala5="1"' : ''}>
       <span class="gps-val-cell gps-cell-a">
         <input class="gps-input" type="text" data-row="${i}" data-field="valueA" value="${item.valueA ?? ''}" />
         <span class="gps-icon"></span>
@@ -439,7 +443,8 @@ function recalcGpsRow(rowEl) {
     const iconSlot = input.parentElement.querySelector('.gps-icon');
     const val = parseEsNumber(input.value);
     let st = null; // null | 'ok' | 'fail' | 'dash'
-    if (val != null && refA != null) {
+    if (rowEl.dataset.escala5) st = simboloEscala5(val);
+    else if (val != null && refA != null) {
       // redondeo a 2 decimales: 7.2 - 7.0 da 0.20000000000000018 en JS (float),
       // y un valor justo en el límite (±tolerancia, que es inclusive) se colaría en verde/rojo.
       const diff = Math.round((val - refA) * 100) / 100;

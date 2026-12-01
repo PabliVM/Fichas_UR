@@ -185,7 +185,7 @@ function condicionalItems(positionKey, comp, jugador, evalId) {
     const valueA = vA ?? comp[label] ?? null;
     // Un solo valor (V.MAX.): sale también como máxima (columnas 1 y 2 iguales).
     const valueB = condTieneMax(label) ? (vB ?? comp[`${label}__B`] ?? null) : valueA;
-    return { label, valueA, valueB, refA: ref.col3 ?? null, refB: ref.col4 ?? null };
+    return { label, valueA, valueB, refA: ref.col3 ?? null, refB: ref.col4 ?? null, escala5: condEscala5(label) };
   });
 }
 
@@ -2349,7 +2349,9 @@ async function corregirAcMaxCruzados(avisarError = false) {
 }
 
 // "D.A Int." → "D.A Int. (Dist >21 (m))" con el nombre largo de Configuración › Datos condicionales.
-const condTieneMax = item => !(state.condicionalSinMax || ['V.MAX.']).includes(item); // V.MAX.: un solo valor
+// Notas de 1 a 5 (Índice lesional, Perfil físico, Edad madurativa): un solo valor; 5 = ✔ · 3-4 = ▬ · 1-2 = ✘ (sin referencia).
+const condEscala5 = item => /^(indice_lesional|perfil_fisico|edad_madurativa)/.test(slugify(item));
+const condTieneMax = item => !condEscala5(item) && !(state.condicionalSinMax || ['V.MAX.']).includes(item); // V.MAX.: un solo valor
 const etiquetaCond = item => (state.condicionalDesc?.[item] ? `${item} (${state.condicionalDesc[item]})` : item);
 
 // Tabla "Datos condicionales": filas = Aspectos → Condicional, columnas = Posiciones × (3, 4).
