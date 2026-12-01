@@ -202,11 +202,27 @@ async function guardarCondicionalBase(j, evKey, mapa) {
   j.condicionalBasePorEval = todo;
   const enEstado = state.players.find(x => x.id === j.id);
   if (enEstado && enEstado !== j) enEstado.condicionalBasePorEval = todo;
+  // Todas las fichas de ese jugador y evaluación en pantalla (su ficha, presentación): mismos símbolos y color del cuarto Condicional.
+  const ref = `${j.id}|${evKey}`;
+  const hex = hexDeBandas(condicionalBaseScore(condicionalBaseItems(j, evKey)));
+  document.querySelectorAll(`[data-circ="${CSS.escape(ref)}"]`).forEach(svg => {
+    svg.querySelectorAll('[data-seg="condicional"]').forEach(path => { path.dataset.auto = hex; });
+    aplicarCirculoM(svg.parentElement);
+    svg.closest('.ficha-a4-frame')?.querySelectorAll('.cb-sim').forEach(el => {
+      const st = mapa[el.dataset.cb] || '';
+      if ((el.dataset.st || '') === st) return;
+      el.dataset.st = st; el.className = `cb-sim gps-${st || 'none'}`;
+      el.innerHTML = st === 'ok' ? '✔' : st === 'fail' ? '✘' : st === 'dash' ? '<span class="cb-box"></span>' : '';
+    });
+  });
+  document.dispatchEvent(new CustomEvent('rm:cbase-cambiado', { detail: { jugId: j.id, evKey, hex } }));
   try {
     await updateMapEntry('jugadores', j.id, 'condicionalBasePorEval', evKey, mapa);
     await registrarCambios(j.id, prev, { condicionalBasePorEval: todo });
   } catch (err) { console.error(err); showError('No se pudo guardar el dato condicional.'); }
 }
+// Nota → color de su banda (Configuración › Rango de colores); sin nota → blanco.
+const hexDeBandas = m => (m == null ? '#ffffff' : ([...(state.scoreBands || [])].sort((a, b) => Number(b.min) - Number(a.min)).find(b => m >= Number(b.min))?.color || '#ffffff'));
 
 // Color forzado de un cuarto del círculo (clic en el círculo de la Ficha 2): jugadores/{id}.fichaColoresForzados[evaluación] = { bloque: '#hex' }.
 // Manda sobre las notas M y las medias, en todas las fichas y diapositivas de ese jugador y evaluación.
@@ -4640,7 +4656,7 @@ let fichasSubPage = 1; // qué página de la ficha se muestra: 1 ó 2
  * a partir del esquema de Configuración de una posición — así, si cambias
  * los items ahí, se reflejan aquí. Valores siempre en blanco (demo).
  */
-function buildFichaDemoFromSchema(positionKey) {
+function buildFichaDemoFromSchema(positionKey, base = false) {
   const schema = state.criteriaSchemas[positionKey] || {};
   const rated = list => (list || []).map(label => ({ label, value: null }));
   // refA/refB (columnas 3/4) = valores fijos de Configuración → Datos condicionales
@@ -4659,7 +4675,9 @@ function buildFichaDemoFromSchema(positionKey) {
       mental:      { rp: [null, null], items: rated(state.aspectosComunes.mental) },
       tecnico:     { rp: [null, null], items: rated(schema.tecnico ?? state.aspectosComunes.tecnico) },
       tactico:     { rp: [null, null], items: rated(schema.tactico) },
-      condicional: { rp: null,         items: condicional },
+      condicional: base
+        ? { rp: null, items: CONDICIONAL_BASE.map(label => ({ label, key: slugify(label), simbolo: '' })), base: true } // alevines e infantiles
+        : { rp: null, items: condicional },
     },
     plan: {
       tecnico:     ['', '', '', '', '', '', ''],
@@ -4704,6 +4722,7 @@ function buildFicha1DemoFromSchema(positionKey) {
   };
 }
 
+let fichaTipoBase = false; // Configuración › Ficha individual: vista de alevín/infantil (condicional con ✔ ▬ ✘)
 function renderPanelFichas(container, positionKey = 'portero') {
   container.innerHTML = `
     ${firebaseNotice()}
@@ -4711,6 +4730,9 @@ function renderPanelFichas(container, positionKey = 'portero') {
       <div class="flex gap-8">
         <button class="btn ${fichasSubPage === 1 ? 'btn-primary' : 'btn-sm'}" data-ficha-page="1">Ficha 1</button>
         <button class="btn ${fichasSubPage === 2 ? 'btn-primary' : 'btn-sm'}" data-ficha-page="2">Ficha 2</button>
+        <span style="width:12px;"></span>
+        <button class="btn ${!fichaTipoBase ? 'btn-primary' : 'btn-sm'}" data-ficha-base="0">Cadete en adelante</button>
+        <button class="btn ${fichaTipoBase ? 'btn-primary' : 'btn-sm'}" data-ficha-base="1">Alevín / Infantil</button>
       </div>
       <button class="btn btn-primary btn-print-ficha" id="btn-print-ficha">⬇ Descargar PDF</button>
     </div>
@@ -4723,8 +4745,13 @@ function renderPanelFichas(container, positionKey = 'portero') {
 
   const wrap = container.querySelector('#ficha-demo-wrap');
   setGpsTolerance(state.condicionalTolerance);
-  renderFichaDetalle(wrap, buildFichaDemoFromSchema(positionKey), LOGO_PATH, state.scoreBands, undefined, state.fichaColors, state.fichaGridOrder);
+  renderFichaDetalle(wrap, buildFichaDemoFromSchema(positionKey, fichaTipoBase), LOGO_PATH, state.scoreBands, undefined, state.fichaColors, state.fichaGridOrder);
 
+  container.querySelectorAll('[data-ficha-base]').forEach(btn => btn.addEventListener('click', () => {
+    fichaTipoBase = btn.dataset.fichaBase === '1';
+    if (fichaTipoBase) fichasSubPage = 2;
+    preservandoScroll(() => renderPanelFichas(container, positionKey));
+  }));
   container.querySelectorAll('[data-ficha-page]').forEach(btn => {
     btn.addEventListener('click', () => {
       fichasSubPage = Number(btn.dataset.fichaPage);
@@ -7127,6 +7154,23 @@ async function renderPlantillaPresentacion(container) {
     }
   };
   document.addEventListener('rm:rp-cambiado', alCambiarRP);
+  // Símbolos ✔ ▬ ✘ del condicional (alevines/infantiles): el cuarto Condicional del campograma y portadas cambia al momento.
+  const alCambiarCBase = async e => {
+    if (!container.isConnected || !lista.isConnected) { document.removeEventListener('rm:cbase-cambiado', alCambiarCBase); return; }
+    const { jugId, hex } = e.detail || {};
+    const f1 = f1Map[jugId]; if (!f1) return;
+    f1.circleColorsAuto = { ...f1.circleColorsAuto, condicional: hex };
+    f1.circleColors = { ...f1.circleColors, condicional: f1.circleColorsF?.condicional || (circulosConM && f1.circleColorsM?.condicional) || hex };
+    dibujarCampo();
+    for (const [titulo, js] of Object.entries(sepJugadores)) {
+      if (!js.some(j => j.id === jugId)) continue;
+      const viejo = lista.querySelector(`[data-pl-obs="${CSS.escape(`sep.${titulo}`)}"]`); if (!viejo) continue;
+      viejo.insertAdjacentHTML('afterend', plSeparadorPosicion(c, titulo, js, f1Map));
+      const nuevo = viejo.nextElementSibling; nuevo.dataset.plObs = `sep.${titulo}`; viejo.remove();
+      await aplicarSinFondo(lista); ajustarSlides(lista);
+    }
+  };
+  document.addEventListener('rm:cbase-cambiado', alCambiarCBase);
   const posDe = x => x.dup ? x.prep.fPos : (state.positions.some(pos => pos.key === x.j.positionKey) ? x.j.positionKey : x.prep.fPos);
   // "Las dos": el jugador sale también en el grupo de la otra posición, con su ficha de esa posición.
   const dups = preps.flatMap(x => (x.prep.extrasPos || []).map(e => ({ j: x.j, dup: true, prep: { ...x.prep, fPos: e.fPos, fMedia: e.fMedia } })));
