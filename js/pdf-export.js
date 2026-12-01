@@ -113,6 +113,10 @@ async function capturarFicha(fichaEl) {
       backgroundColor: '#24313d',
       scale: 1,
       useCORS: true,
+      // html2canvas copia la página entera por cada hoja: se saltan las demás diapositivas/fichas y pestañas
+      // (con un equipo entero era lentísimo y parecía colgado).
+      ignoreElements: node => node.nodeType === 1 && node !== fichaEl && !node.contains(fichaEl) && !fichaEl.contains(node)
+        && node.matches?.('.pl-frame, .ficha-wrap, .tab-panel, .mb-16, #pl-solo-nav'),
     });
   } finally {
     fichaEl.style.transform = prevTransform;
@@ -146,7 +150,7 @@ export async function capturarMiniatura(el, ancho = 520) {
   return canvas.toDataURL('image/jpeg', 0.6);
 }
 
-export async function exportFichasAsPDF(fichaEls, filename = 'fichas-jugador.pdf') {
+export async function exportFichasAsPDF(fichaEls, filename = 'fichas-jugador.pdf', onProgreso = null) {
   await ensurePdfLibs();
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -156,6 +160,8 @@ export async function exportFichasAsPDF(fichaEls, filename = 'fichas-jugador.pdf
   const pageH = 210 - marginMm * 2;
 
   for (let i = 0; i < fichaEls.length; i++) {
+    if (onProgreso) onProgreso(i + 1, fichaEls.length);
+    await new Promise(res => setTimeout(res, 0)); // deja pintar el progreso
     const canvas = await capturarFicha(fichaEls[i]);
     // Pie pequeño con la fecha de la EVALUACIÓN (no la de impresión): texto en data-pie del elemento o de un ancestro.
     const pie = fichaEls[i].dataset?.pie || fichaEls[i].closest?.('[data-pie]')?.dataset.pie || '';
