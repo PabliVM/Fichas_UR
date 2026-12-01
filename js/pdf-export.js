@@ -13,6 +13,7 @@
 const CDN = {
   html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
   jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+  pptx: 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js',
 };
 
 function loadScriptOnce(src) {
@@ -185,6 +186,31 @@ export async function exportFichasAsPDF(fichaEls, filename = 'fichas-jugador.pdf
     doc.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', x, y, w, h);
   }
   doc.save(filename);
+}
+
+/**
+ * Las mismas hojas que el PDF, en un PowerPoint: una diapositiva por hoja, como imagen (se ve igual que en la app;
+ * el texto no se edita en PowerPoint).
+ */
+export async function exportFichasAsPPTX(fichaEls, filename = 'fichas.pptx', onProgreso = null) {
+  await ensurePdfLibs();
+  if (!window.PptxGenJS) await loadScriptOnce(CDN.pptx);
+  const pptx = new window.PptxGenJS();
+  const W = 13.333, H = W * 1337 / 1920; // proporción de las diapositivas de la app
+  pptx.defineLayout({ name: 'RM', width: W, height: H });
+  pptx.layout = 'RM';
+  for (let i = 0; i < fichaEls.length; i++) {
+    if (onProgreso) onProgreso(i + 1, fichaEls.length);
+    await new Promise(res => setTimeout(res, 0));
+    const canvas = await capturarFicha(fichaEls[i]);
+    const r = canvas.width / canvas.height;
+    let w = W, h = W / r;
+    if (h > H) { h = H; w = H * r; }
+    const slide = pptx.addSlide();
+    slide.background = { color: '24313D' };
+    slide.addImage({ data: canvas.toDataURL('image/jpeg', 0.92), x: (W - w) / 2, y: (H - h) / 2, w, h });
+  }
+  await pptx.writeFile({ fileName: filename });
 }
 
 /**
