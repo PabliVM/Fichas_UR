@@ -27,7 +27,7 @@ import { buildRadarSVG } from './radar-chart.js';
 /** Color del cuarto del círculo para un bloque: el de su banda, o blanco si no hay dato. */
 /**
  * Nota del bloque CONDICIONAL a partir de los ✔ / – / ✘ de la columna 2 (valor máximo vs referencia 3, misma
- * regla y tolerancia que los iconos): ✔ = 1, – = 0,5, ✘ = 0 → proporción convertida a nota 0-5 (≥70% verde, 40-69% amarillo, <40% rojo) para usar las mismas bandas.
+ * regla y tolerancia que los iconos): manda lo que más haya (más ✔ verde · empate amarillo · más ✘ rojo), ver notaDeSimbolos.
  * Sin ningún icono → null (sin color).
  */
 export function condicionalScore(items, tolerance) {
@@ -43,12 +43,10 @@ export function condicionalScore(items, tolerance) {
   return notaDeSimbolos(ok, dash, fail);
 }
 
-// Proporción de puntos (✔ = 1, ▬ = 0,5, ✘ = 0) → nota 0-5 con tramos: ≥70% = 4+ (verde), 40-69% = 3-3,99 (amarillo), <40% = <3 (rojo).
+// Manda lo que más haya: más ✔ que ✘ → verde (5) · empate → amarillo/naranja (3,5) · más ✘ que ✔ → rojo (1). Los ▬ no cuentan.
 function notaDeSimbolos(ok, dash, fail) {
-  const n = ok + dash + fail;
-  if (!n) return null;
-  const r = (ok + 0.5 * dash) / n;
-  return r >= 0.7 ? 4 + (r - 0.7) / 0.3 : r >= 0.4 ? 3 + (r - 0.4) / 0.3 : (3 * r) / 0.4;
+  if (!(ok + dash + fail)) return null;
+  return ok > fail ? 5 : ok === fail ? 3.5 : 1;
 }
 
 /** Nota del bloque CONDICIONAL de alevines/infantiles: símbolos puestos a mano ('ok' | 'dash' | 'fail'). */
