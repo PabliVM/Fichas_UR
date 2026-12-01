@@ -103,6 +103,8 @@ function flattenTextPaths(fichaEl) {
   };
 }
 
+const ANCHO_CAPTURA = 3200; // px de ancho máximo de cada hoja en el PDF / PowerPoint
+
 /** Captura una ficha a tamaño natural (con inputs y textos curvos ya preparados) y la deja como estaba. */
 async function capturarFicha(fichaEl) {
   const prevTransform = fichaEl.style.transform;
@@ -112,7 +114,9 @@ async function capturarFicha(fichaEl) {
   try {
     return await window.html2canvas(fichaEl, {
       backgroundColor: '#24313d',
-      scale: 1,
+      // Las fichas se diseñan a 4700-7200 px de ancho: a 3200 px un A4 sigue nítido y la captura va varias veces más rápida.
+      scale: Math.min(1, ANCHO_CAPTURA / (fichaEl.offsetWidth || ANCHO_CAPTURA)),
+      logging: false,
       useCORS: true,
       // html2canvas copia la página entera por cada hoja: se saltan las demás diapositivas/fichas y pestañas
       // (con un equipo entero era lentísimo y parecía colgado).
