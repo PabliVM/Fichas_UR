@@ -6173,6 +6173,7 @@ async function guardarTextosFicha(jug, key, f1, f2, { btn, aviso, pendienteBtn }
     const fichaTextos = { ...(jug.fichaTextos || {}), [key]: nuevo };
     jug.fichaTextos = fichaTextos;
     setState({ players: state.players.map(x => x.id === jug.id ? { ...x, fichaTextos } : x) });
+    document.dispatchEvent(new CustomEvent('rm:textos-guardados', { detail: { jugId: jug.id } }));
     showSuccess(aviso ? 'Textos de la ficha guardados.' : 'Guardado ✓', aviso ? undefined : 1500);
     marcarTextosPendientes(btn || pendienteBtn, false);
   } catch (err) {
@@ -6496,6 +6497,46 @@ async function aplicarSinFondo(root) {
   }));
 }
 
+// Resumen final: planes de acción (los de la Ficha 2) por posición, 4 jugadores por diapositiva.
+const PL_PLAN_COLS = [
+  { k: 'tecnico', t: 'TÉCNICO', icon: './balon.png' },
+  { k: 'tactico', t: 'TÁCTICO', icon: './pizarra.jpg' },
+  { k: 'condicional', t: 'CONDICIONAL', icon: './cohete.png' },
+  { k: 'mental', t: 'MENTAL', icon: './cerebro.png' },
+];
+function planDeJugador(j, evKey) {
+  const g = j.fichaTextos?.[evKey]?.plan || {};
+  return Object.fromEntries(PL_PLAN_COLS.map(c => [c.k, (g[c.k] || []).map(x => String(x || '').trim()).filter(Boolean)]));
+}
+function plPlanesAccion(c, tLabel, titulo, filas) {
+  const POR = 4, X0 = 360, COLW = (PL_W - X0 - 130) / 4, TOP = 300, ALTO = PL_H - TOP - 30, rowH = ALTO / POR;
+  const paginas = [];
+  for (let i = 0; i < filas.length; i += POR) paginas.push(filas.slice(i, i + POR));
+  return paginas.map((pag, ip) => plSlide(`
+    <div style="position:absolute;left:0;top:0;width:100%;height:120px;background:${PL_ORO_SOLIDO};display:flex;align-items:center;justify-content:center;">
+      <span class="pl-t" style="font-size:56px;color:#fff;">ANÁLISIS JUGADORES ${safeText(String(tLabel || '').toUpperCase())} - PLANES DE ACCIÓN</span></div>
+    <div style="position:absolute;left:24px;top:146px;background:${PL_ORO_SOLIDO};color:#fff;font:800 34px system-ui,sans-serif;padding:6px 16px;letter-spacing:1px;">${safeText(String(plPlural(titulo)).toUpperCase())}${paginas.length > 1 ? ` <span style="font-size:24px;opacity:.85;">${ip + 1}/${paginas.length}</span>` : ''}</div>
+    ${plCrest(`right:16px;top:140px;width:100px;height:100px;`)}
+    ${PL_PLAN_COLS.map((col, i) => `<div style="position:absolute;left:${X0 + i * COLW}px;top:150px;width:${COLW}px;height:90px;display:flex;align-items:center;justify-content:center;gap:22px;">
+      <span style="font:700 40px system-ui,sans-serif;color:#fff;">${col.t}</span><img src="${col.icon}" alt="" style="height:70px;width:auto;" /></div>`).join('')}
+    <div style="position:absolute;left:110px;right:90px;top:256px;height:2px;background:rgba(255,255,255,.85);"></div>
+    ${pag.map(({ j, plan }, i) => {
+      const y = TOP + i * rowH, D = 110, R0 = D / 2, cid = `plpa${++plUid}`;
+      const n = Math.max(1, ...PL_PLAN_COLS.map(col => plan[col.k].length));
+      const fs = n > 5 ? 20 : n > 3 ? 23 : 26;
+      const foto = j.fotoUrl
+        ? svgComoImg(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${D}" height="${D}" viewBox="0 0 ${D} ${D}"><clipPath id="${cid}"><circle cx="${R0}" cy="${R0}" r="${R0}"/></clipPath><circle cx="${R0}" cy="${R0}" r="${R0}" fill="#ffffff"/><image href="${j.fotoUrl}" xlink:href="${j.fotoUrl}" x="0" y="0" width="${D}" height="${D}" preserveAspectRatio="xMidYMin slice" clip-path="url(#${cid})"/></svg>`, D, D, 'position:absolute;left:20px;top:50%;transform:translateY(-50%);')
+        : `<div style="position:absolute;left:20px;top:50%;transform:translateY(-50%);width:${D}px;height:${D}px;border-radius:50%;background:rgba(255,255,255,.15);"></div>`;
+      const ap = String(j.apellidos || '').trim().split(/\s+/)[0] || '';
+      const nombre = j.nombreDeportivo ? safeText(j.nombreDeportivo) : `${safeText(j.nombre || '')}<br>${safeText(ap)}`;
+      return `<div style="position:absolute;left:0;top:${y}px;width:100%;height:${rowH}px;${i ? 'border-top:4px solid rgba(255,255,255,.9);' : ''}">
+        ${foto}
+        <div data-ir-ficha="${j.id}" title="Abrir su ficha" style="position:absolute;left:${20 + D + 16}px;top:50%;transform:translateY(-50%);width:${X0 - D - 50}px;font:600 34px system-ui,sans-serif;color:#fff;text-transform:uppercase;line-height:1.15;letter-spacing:1px;cursor:pointer;">${nombre}</div>
+        ${PL_PLAN_COLS.map((col, k) => `<ul style="position:absolute;left:${X0 + k * COLW + 10}px;top:0;width:${COLW - 30}px;height:100%;margin:0;padding:0 0 0 26px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;color:#fff;font:600 ${fs}px/1.35 system-ui,sans-serif;">${plan[col.k].map(t => `<li>${safeText(t)}</li>`).join('')}</ul>`).join('')}
+      </div>`;
+    }).join('')}`, c.slate)).join('');
+}
+
 function plSeparadorPosicion(c, titulo, jugadores, f1Map) {
   const n = jugadores.length;
   // Opción "Notas en las portadas": cada jugador se dibuja como en el campograma (donut, notas R/P y 3 perfiles).
@@ -6666,12 +6707,17 @@ function plResumenPosicion(titulo, temporada, teamLabel, items, f1Map) {
     ${plCrest('right:30px;top:24px;width:110px;height:110px;')}
     <div style="position:absolute;left:60px;top:10px;background:rgba(15,23,32,0.78);border-radius:10px;padding:4px 20px;display:flex;align-items:baseline;gap:14px;">
       <span class="pl-t pl-t-m" style="font-size:34px;">${safeText(plPlural(titulo))} · ${safeText(teamLabel)}</span><span class="pl-sub" style="font-size:22px;">${safeText(temporada)}</span></div>
-    ${plLeyendaCirculo(state.fichaGridOrder || { tl: 'mental', tr: 'tecnico', bl: 'condicional', br: 'tactico' })}
+    ${plLeyendaCirculo(state.fichaGridOrder || { tl: 'mental', tr: 'tecnico', bl: 'condicional', br: 'tactico' }, mediasRP(its.map(x => f1Map[x.j.id])))}
     ${cards}`, '#1f6b2a');
 }
 
 // Leyenda: mismo donut que el de cada jugador, sin foto y en blanco, con el nombre de cada bloque en su cuarto (texto curvo).
-function plLeyendaCirculo(order) {
+// Media de R y P de los jugadores (la nota que sale en sus círculos, también la puesta a mano).
+function mediasRP(f1s) {
+  const m = k => { const v = f1s.map(f => notaNum(f?.player?.[k])).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  return { r: m('rValue'), p: m('pValue') };
+}
+function plLeyendaCirculo(order, medias = null) {
   const R = 60, r = 30, cx = R, cy = R, mid = (R + r) / 2;   // tamaño real (pequeña, esquina inferior izquierda): sin viewBox escalado (el PDF lo pinta bien)
   const nombres = { mental: 'MENTAL', tecnico: 'TÉCNICO', tactico: 'TÁCTICO', condicional: 'CONDICIONAL' };
   const pol = (rad, deg) => { const a = (deg - 90) * Math.PI / 180; return [cx + rad * Math.cos(a), cy + rad * Math.sin(a)]; };
@@ -6688,7 +6734,14 @@ function plLeyendaCirculo(order) {
   const aro = svgComoImg(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${R * 2}" height="${R * 2}" viewBox="0 0 ${R * 2} ${R * 2}"><defs>${defs.join('')}</defs>${quarters}<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#94a3b8" stroke-width="1"/>${textos.join('')}</svg>`, R * 2, R * 2, 'position:absolute;left:0;top:24px;'); // centro hueco: se ve el campo (como el hueco de la foto)
   // Igual que la tarjeta de cada jugador: círculos R y P arriba y los 3 perfiles a la derecha.
   const k = R / 84, D = Math.round(58 * k), arriba = 24 + R - Math.round(101 * k);
-  const circ = (t, left) => `<div style="position:absolute;left:${left}px;top:${arriba}px;width:${D}px;height:${D}px;border-radius:50%;background:#ffffff;color:#0b2a6b;border:2px solid #0b2a6b;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:900 20px system-ui,sans-serif;">${t}</div>`;
+  // Con medias: cada círculo lleva la media del equipo (con el color de su banda) y encima la letra R / P en pequeño.
+  const circ = (t, left) => {
+    const v = medias ? medias[t === 'R' ? 'r' : 'p'] : undefined;
+    if (v === undefined) return `<div style="position:absolute;left:${left}px;top:${arriba}px;width:${D}px;height:${D}px;border-radius:50%;background:#ffffff;color:#0b2a6b;border:2px solid #0b2a6b;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:900 20px system-ui,sans-serif;">${t}</div>`;
+    const hex = v != null ? hexDeNota(v) : null, txt = v != null ? fmtNota(v) : '-';
+    return `<div title="Media del equipo (${t === 'R' ? 'Rendimiento' : 'Proyección'})" style="position:absolute;left:${left}px;top:${arriba}px;width:${D}px;height:${D}px;border-radius:50%;background:${hex || '#ffffff'};color:${hex ? textoSobre(hex) : '#111'};border:2px solid #fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:900 ${txt.length > 2 ? 15 : 18}px system-ui,sans-serif;">${txt}</div>
+      <div style="position:absolute;left:${left - 25}px;top:${arriba - 15}px;width:${D + 50}px;text-align:center;white-space:nowrap;font:800 11px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;">${t === 'R' ? 'MEDIA R' : 'MEDIA P'}</div>`;
+  };
   // Perfiles: misma letra que MENTAL/TÉCNICO… del aro (12,5 px, negrita 800, mayúsculas) y rectángulos pequeños.
   const BW = 84, BH = 16;
   const barra = t => `<div style="width:${BW}px;height:${BH}px;box-sizing:border-box;margin-bottom:3px;background:#ffffff;color:#111;border:1.5px solid #0b2a6b;display:flex;align-items:center;justify-content:center;font:800 9.5px system-ui,sans-serif;text-transform:uppercase;">${t}</div>`;
@@ -6978,7 +7031,7 @@ async function renderPlantillaPresentacion(container) {
         ${plCrest('right:30px;top:24px;width:110px;height:110px;')}
         <div style="position:absolute;left:60px;top:10px;background:rgba(15,23,32,0.78);border-radius:10px;padding:4px 20px;display:flex;align-items:baseline;gap:14px;">
           <span class="pl-t pl-t-m" style="font-size:34px;">${safeText(t?.label || '')}</span><span class="pl-sub" style="font-size:22px;">${safeText(temporada)}</span></div>
-        ${plLeyendaCirculo(state.fichaGridOrder || { tl: 'mental', tr: 'tecnico', bl: 'condicional', br: 'tactico' })}
+        ${plLeyendaCirculo(state.fichaGridOrder || { tl: 'mental', tr: 'tecnico', bl: 'condicional', br: 'tactico' }, mediasRP(jugs.map(j => f1Map[j.id]).filter(Boolean)))}
         ${colocados.map(j => plCardJugador(j, f1Map[j.id], pos[j.id].x, pos[j.id].y)).join('')}`, '#1f6b2a')}`;
     const fCampo = campoHost.querySelector('.pl-frame'); if (fCampo) fCampo.dataset.plObs = 'campo';
     obsMontar();
@@ -7230,6 +7283,23 @@ async function renderPlantillaPresentacion(container) {
       await new Promise(r => setTimeout(r, 0)); // deja respirar al navegador entre fichas
     }
   }
+  // Resumen final: planes de acción por posición (se rehace al guardar textos de una ficha).
+  const planesHost = document.createElement('div');
+  lista.appendChild(planesHost);
+  const dibujarPlanes = () => {
+    planesHost.innerHTML = grupos.filter(g => g.items.length).map(g => {
+      const filas = g.items.filter(x => !x.dup).map(x => ({ j: x.j, plan: planDeJugador(x.j, x.prep.evSel?.eid || 'sin-evaluacion') }));
+      return filas.some(f => PL_PLAN_COLS.some(col => f.plan[col.k].length)) ? plPlanesAccion(c, t?.label || '', g.titulo, filas) : '';
+    }).join('');
+    planesHost.querySelectorAll('.pl-frame').forEach((f, i) => { f.dataset.plObs = `planes.${i}`; });
+    obsMontar(); ajustarSlides(lista);
+  };
+  dibujarPlanes();
+  const alGuardarTextos = e => {
+    if (!container.isConnected || !lista.isConnected) { document.removeEventListener('rm:textos-guardados', alGuardarTextos); return; }
+    if (preps.some(x => x.j.id === e.detail?.jugId)) dibujarPlanes();
+  };
+  document.addEventListener('rm:textos-guardados', alGuardarTextos);
   estado.textContent = '';
   const reajustar = () => { ajustarSlides(lista); lista.querySelectorAll('.ficha-wrap').forEach(w => fitFichaToFrame(w)); obsAnchos(); };
   reajustar();
