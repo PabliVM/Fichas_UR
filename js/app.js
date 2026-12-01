@@ -6740,7 +6740,7 @@ function plLeyendaCirculo(order, medias = null) {
     if (v === undefined) return `<div style="position:absolute;left:${left}px;top:${arriba}px;width:${D}px;height:${D}px;border-radius:50%;background:#ffffff;color:#0b2a6b;border:2px solid #0b2a6b;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:900 20px system-ui,sans-serif;">${t}</div>`;
     const hex = v != null ? hexDeNota(v) : null, txt = v != null ? fmtNota(v) : '-';
     return `<div title="Media del equipo (${t === 'R' ? 'Rendimiento' : 'Proyección'})" style="position:absolute;left:${left}px;top:${arriba}px;width:${D}px;height:${D}px;border-radius:50%;background:${hex || '#ffffff'};color:${hex ? textoSobre(hex) : '#111'};border:2px solid #fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:900 ${txt.length > 2 ? 15 : 18}px system-ui,sans-serif;">${txt}</div>
-      <div style="position:absolute;left:${left - 25}px;top:${arriba - 15}px;width:${D + 50}px;text-align:center;white-space:nowrap;font:800 11px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;">${t === 'R' ? 'MEDIA R' : 'MEDIA P'}</div>`;
+      <div style="position:absolute;left:${left - 25}px;top:${arriba - 15}px;width:${D + 50}px;text-align:center;white-space:nowrap;font:900 14px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;">${t}</div>`;
   };
   // Perfiles: misma letra que MENTAL/TÉCNICO… del aro (12,5 px, negrita 800, mayúsculas) y rectángulos pequeños.
   const BW = 84, BH = 16;
