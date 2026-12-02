@@ -6662,7 +6662,7 @@ const PL_CARD_ESCALA = 0.65;   // tamaño de cada jugador en el campograma (24 j
 // Todas las medidas ya van multiplicadas por la escala (sin transform CSS ni viewBox escalado):
 // html2canvas pintaba mal los SVG dentro de elementos con transform al exportar el PDF.
 // Letra del nombre igual para todas las tarjetas de una diapositiva: la que deja caber el más largo en la píldora (máx. 20).
-const fsNombresCampo = js => Math.max(11, Math.min(20, Math.floor(160 / (Math.max(1, ...js.map(j => rotuloCorto(j).length)) * 0.66))));
+const fsNombresCampo = js => Math.max(13, Math.min(22, Math.floor(212 / (Math.max(1, ...js.map(j => rotuloCorto(j).length)) * 0.68))));
 function plCardJugador(j, f1, x, y, escala, fsNom = 20) {
   const K = escala || PL_CARD_ESCALA, k = v => Math.round(v * K * 10) / 10;
   const R = k(84), r = k(52), cx = R, cy = R;
@@ -6691,7 +6691,7 @@ function plCardJugador(j, f1, x, y, escala, fsNom = 20) {
   return `<div class="pl-card" data-jid="${j.id}" style="position:absolute;left:${x / 100 * PL_W}px;top:${y / 100 * PL_H}px;width:0;height:0;cursor:grab;touch-action:none;" title="Arrastra para mover · doble clic para quitar">
     ${svgComoImg(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${R * 2}" height="${R * 2}" viewBox="0 0 ${R * 2} ${R * 2}">${quarters}<circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffffff"/>${foto}</svg>`, R * 2, R * 2, `position:absolute;left:${-R}px;top:${-R}px;pointer-events:none;`).replace('<img ', '<img class="pl-donut" ')}
     ${circ(nota(f1.player?.rValue), -k(84 + 17)).replace('<div ', rpAttrs(f1.player, 'r'))}${circ(nota(f1.player?.pValue), k(84 - 41)).replace('<div ', rpAttrs(f1.player, 'p'))}
-    <div style="position:absolute;left:${-k(90)}px;width:${k(180)}px;top:${R + k(6)}px;text-align:center;"><span style="display:inline-block;box-sizing:border-box;width:${k(176)}px;background:${resiCol.bg};color:${resiCol.fg};font-family:system-ui,sans-serif;font-weight:800;font-size:${k(fsNom)}px;padding:${k(3)}px ${k(6)}px;border-radius:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${safeText(apellido)}</span></div>
+    <div style="position:absolute;left:${-k(117)}px;width:${k(234)}px;top:${R + k(6)}px;text-align:center;"><span style="display:inline-block;box-sizing:border-box;width:${k(230)}px;background:${resiCol.bg};color:${resiCol.fg};font-family:system-ui,sans-serif;font-weight:800;font-size:${k(fsNom)}px;padding:${k(3)}px ${k(6)}px;border-radius:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${safeText(apellido)}</span></div>
     <div style="position:absolute;left:${R + k(28)}px;top:${-k(46)}px;">${barras}</div>
   </div>`;
 }
