@@ -6556,7 +6556,7 @@ function plSeparadorPosicion(c, titulo, jugadores, f1Map) {
       const x0 = (PL_W - enFila * slot) / 2 + col * slot;
       const cx = x0 + (slot - 453 * K) / 2 + 101 * K;
       const cy = TOP + fila * rowH + rowH / 2 - 12.5 * K;
-      if (f1Map[j.id]) return plCardJugador(j, f1Map[j.id], cx / PL_W * 100, cy / PL_H * 100, K).replace('cursor:grab;', 'cursor:pointer;').replace(/ title="[^"]*"/, ` data-ir-ficha="${j.id}" title="Abrir su ficha"`);
+      if (f1Map[j.id]) return plCardJugador(j, f1Map[j.id], cx / PL_W * 100, cy / PL_H * 100, K, fsNombresCampo(jugadores)).replace('cursor:grab;', 'cursor:pointer;').replace(/ title="[^"]*"/, ` data-ir-ficha="${j.id}" title="Abrir su ficha"`);
       // Sin ficha: solo nombre (no hay notas que mostrar)
       return `<div style="position:absolute;left:${x0}px;top:${cy}px;width:${slot}px;"><div class="pl-nombre" style="font-size:34px;">${safeText(nombreEnFicha(j))}</div></div>`;
     }).join('');
@@ -6661,7 +6661,9 @@ const svgComoImg = (svg, w, h, estilo) => `<img alt="" draggable="false" width="
 const PL_CARD_ESCALA = 0.65;   // tamaño de cada jugador en el campograma (24 jugadores caben); ajustable
 // Todas las medidas ya van multiplicadas por la escala (sin transform CSS ni viewBox escalado):
 // html2canvas pintaba mal los SVG dentro de elementos con transform al exportar el PDF.
-function plCardJugador(j, f1, x, y, escala) {
+// Letra del nombre igual para todas las tarjetas de una diapositiva: la que deja caber el más largo en la píldora (máx. 20).
+const fsNombresCampo = js => Math.max(11, Math.min(20, Math.floor(160 / (Math.max(1, ...js.map(j => rotuloCorto(j).length)) * 0.66))));
+function plCardJugador(j, f1, x, y, escala, fsNom = 20) {
   const K = escala || PL_CARD_ESCALA, k = v => Math.round(v * K * 10) / 10;
   const R = k(84), r = k(52), cx = R, cy = R;
   const pol = (rad, deg) => { const a = (deg - 90) * Math.PI / 180; return [cx + rad * Math.cos(a), cy + rad * Math.sin(a)]; };
@@ -6689,7 +6691,7 @@ function plCardJugador(j, f1, x, y, escala) {
   return `<div class="pl-card" data-jid="${j.id}" style="position:absolute;left:${x / 100 * PL_W}px;top:${y / 100 * PL_H}px;width:0;height:0;cursor:grab;touch-action:none;" title="Arrastra para mover · doble clic para quitar">
     ${svgComoImg(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${R * 2}" height="${R * 2}" viewBox="0 0 ${R * 2} ${R * 2}">${quarters}<circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffffff"/>${foto}</svg>`, R * 2, R * 2, `position:absolute;left:${-R}px;top:${-R}px;pointer-events:none;`).replace('<img ', '<img class="pl-donut" ')}
     ${circ(nota(f1.player?.rValue), -k(84 + 17)).replace('<div ', rpAttrs(f1.player, 'r'))}${circ(nota(f1.player?.pValue), k(84 - 41)).replace('<div ', rpAttrs(f1.player, 'p'))}
-    <div style="position:absolute;left:${-k(90)}px;width:${k(180)}px;top:${R + k(6)}px;text-align:center;"><span style="display:inline-block;background:${resiCol.bg};color:${resiCol.fg};font-family:system-ui,sans-serif;font-weight:800;font-size:${k(20)}px;padding:${k(3)}px ${k(16)}px;border-radius:20px;white-space:nowrap;">${safeText(apellido)}</span></div>
+    <div style="position:absolute;left:${-k(90)}px;width:${k(180)}px;top:${R + k(6)}px;text-align:center;"><span style="display:inline-block;box-sizing:border-box;width:${k(176)}px;background:${resiCol.bg};color:${resiCol.fg};font-family:system-ui,sans-serif;font-weight:800;font-size:${k(fsNom)}px;padding:${k(3)}px ${k(6)}px;border-radius:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${safeText(apellido)}</span></div>
     <div style="position:absolute;left:${R + k(28)}px;top:${-k(46)}px;">${barras}</div>
   </div>`;
 }
@@ -6706,7 +6708,7 @@ function plResumenPosicion(titulo, temporada, teamLabel, items, f1Map) {
     const enFila = row === rows - 1 ? n - cols * (rows - 1) : cols;
     const x0 = L + (cols - enFila) * cellW / 2 + col * cellW;
     const cx = x0 + 110 * K, cy = 270 + row * rowH + 120 * K;
-    return plCardJugador(j, f1Map[j.id], cx / PL_W * 100, cy / PL_H * 100, K).replace('cursor:grab;', 'cursor:pointer;').replace(/ title="[^"]*"/, ` data-ir-ficha="${j.id}" title="Abrir su ficha"`);
+    return plCardJugador(j, f1Map[j.id], cx / PL_W * 100, cy / PL_H * 100, K, fsNombresCampo(its.map(x => x.j))).replace('cursor:grab;', 'cursor:pointer;').replace(/ title="[^"]*"/, ` data-ir-ficha="${j.id}" title="Abrir su ficha"`);
   }).join('');
   return plSlide(`<img src="./campo1.jpg" alt="" onerror="this.style.display='none'" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;" />
     ${plCrest('right:30px;top:24px;width:110px;height:110px;')}
@@ -7042,7 +7044,7 @@ async function renderPlantillaPresentacion(container) {
         <div style="position:absolute;left:60px;top:10px;background:rgba(15,23,32,0.78);border-radius:10px;padding:4px 20px;display:flex;align-items:baseline;gap:14px;">
           <span class="pl-t pl-t-m" style="font-size:34px;">${safeText(t?.label || '')}</span><span class="pl-sub" style="font-size:22px;">${safeText(temporada)}</span></div>
         ${plLeyendaCirculo(state.fichaGridOrder || { tl: 'mental', tr: 'tecnico', bl: 'condicional', br: 'tactico' }, mediasRP(jugs.map(j => f1Map[j.id]).filter(Boolean)))}
-        ${colocados.map(j => plCardJugador(j, f1Map[j.id], pos[j.id].x, pos[j.id].y)).join('')}`, '#1f6b2a')}`;
+        ${colocados.map(j => plCardJugador(j, f1Map[j.id], pos[j.id].x, pos[j.id].y, undefined, fsNombresCampo(colocados))).join('')}`, '#1f6b2a')}`;
     const fCampo = campoHost.querySelector('.pl-frame'); if (fCampo) fCampo.dataset.plObs = 'campo';
     obsMontar();
     ajustarSlides(lista);
