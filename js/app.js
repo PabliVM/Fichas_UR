@@ -6724,6 +6724,12 @@ function mediasRP(f1s) {
   const m = k => { const v = f1s.map(f => notaNum(f?.player?.[k])).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   return { r: m('rValue'), p: m('pValue') };
 }
+// Leyenda de residencia (color de la píldora del nombre), abajo a la derecha del campograma, con cuántos hay de cada.
+function plLeyendaResi(js) {
+  const fila = cf => { const n = js.filter(j => (PL_RESI[residenciaDe(j)] || PL_RESI[RESI_DEFECTO]) === cf).length;
+    return `<div style="display:flex;align-items:center;gap:8px;"><span style="width:30px;height:30px;border-radius:50%;background:#fff;color:#111;border:2px solid #0b2a6b;display:flex;align-items:center;justify-content:center;font:800 16px system-ui,sans-serif;">${n}</span><span style="background:${cf.bg};color:${cf.fg};font:800 14px system-ui,sans-serif;padding:3px 10px;border-radius:16px;width:160px;box-sizing:border-box;text-align:center;">${cf.txt}</span></div>`; };
+  return `<div style="position:absolute;right:20px;bottom:14px;display:flex;flex-direction:column;gap:6px;background:rgba(15,23,32,0.55);padding:8px 10px;border-radius:12px;">${['Residencia', 'Madrid', 'Media pensión'].map(k => fila(PL_RESI[k])).join('')}</div>`;
+}
 function plLeyendaCirculo(order, medias = null) {
   const R = 60, r = 30, cx = R, cy = R, mid = (R + r) / 2;   // tamaño real (pequeña, esquina inferior izquierda): sin viewBox escalado (el PDF lo pinta bien)
   const nombres = { mental: 'MENTAL', tecnico: 'TÉCNICO', tactico: 'TÁCTICO', condicional: 'CONDICIONAL' };
@@ -6816,15 +6822,17 @@ function plMapaNivel(tLabel, temporada, items, modo = 'r') {
       <div style="position:absolute;left:${MITAD - 70}px;top:${y0 + 14}px;width:140px;height:56px;border-radius:28px;background:#14306e;color:#fff;font-family:system-ui,sans-serif;font-weight:900;font-size:34px;display:flex;align-items:center;justify-content:center;">${safeText(d.b.lab)}</div>` };
   });
   const cuenta = k => items.filter(it => conf(it).txt === k).length;
-  const chip = k => { const cf = Object.values(PL_RESI).find(x => x.txt === k); return `<div style="display:flex;align-items:center;gap:8px;"><span style="width:34px;height:34px;border-radius:50%;background:#fff;color:#111;border:2px solid #0b2a6b;display:flex;align-items:center;justify-content:center;font:800 18px system-ui,sans-serif;">${cuenta(k)}</span><span style="background:${cf.bg};color:${cf.fg};font:800 15px system-ui,sans-serif;padding:3px 14px;border-radius:16px;min-width:130px;text-align:center;">${k}</span></div>`; };
+  const chip = k => { const cf = Object.values(PL_RESI).find(x => x.txt === k); return `<div style="display:flex;align-items:center;gap:8px;"><span style="width:34px;height:34px;border-radius:50%;background:#fff;color:#111;border:2px solid #0b2a6b;display:flex;align-items:center;justify-content:center;font:800 18px system-ui,sans-serif;">${cuenta(k)}</span><span style="background:${cf.bg};color:${cf.fg};font:800 15px system-ui,sans-serif;padding:3px 10px;border-radius:16px;width:170px;box-sizing:border-box;text-align:center;">${k}</span></div>`; }; // todas del mismo ancho
   return plSlide(`
     ${plCrest('right:30px;top:24px;width:110px;height:110px;')}
-    <div style="position:absolute;left:60px;top:10px;background:rgba(15,23,32,0.78);border-radius:10px;padding:4px 20px;display:flex;align-items:baseline;gap:14px;">
-      <span class="pl-t pl-t-m" style="font-size:34px;">${safeText(tLabel)}</span><span class="pl-sub" style="font-size:22px;">${safeText(temporada)}</span></div>
-    <div style="position:absolute;left:60px;top:66px;background:#14306e;color:#fff;border-radius:10px;padding:4px 18px;font:800 22px system-ui,sans-serif;">NIVEL SEGÚN ${modo === 'p' ? 'PROYECCIÓN' : 'RENDIMIENTO'}</div>
+    <div style="position:absolute;left:60px;top:10px;width:max-content;display:flex;flex-direction:column;align-items:stretch;gap:8px;"><!-- las dos cajas, del mismo ancho -->
+      <div style="background:rgba(15,23,32,0.78);border-radius:10px;padding:4px 20px;display:flex;align-items:baseline;justify-content:center;gap:14px;">
+        <span class="pl-t pl-t-m" style="font-size:34px;">${safeText(tLabel)}</span><span class="pl-sub" style="font-size:22px;">${safeText(temporada)}</span></div>
+      <div style="background:#14306e;color:#fff;border-radius:10px;padding:4px 18px;font:800 22px system-ui,sans-serif;text-align:center;">NIVEL SEGÚN ${modo === 'p' ? 'PROYECCIÓN' : 'RENDIMIENTO'}</div>
+    </div>
     <div style="position:absolute;right:170px;top:18px;display:flex;flex-direction:column;gap:6px;">${chip('RESIDENCIA')}${chip('MADRID')}${chip('MEDIA PENSIÓN')}</div>
-    <img src="./madrid.jpg" alt="" onerror="this.style.display='none'" style="position:absolute;left:${MITAD / 2 - 50}px;top:82px;width:100px;height:63px;object-fit:cover;" />
-    <img src="./espa%C3%B1a.png" alt="" onerror="this.style.display='none'" style="position:absolute;left:${MITAD + MITAD / 2 - 50}px;top:82px;width:100px;height:63px;object-fit:cover;" />
+    <img src="./madrid.jpg" alt="" onerror="this.style.display='none'" style="position:absolute;left:${MITAD / 2 - 50}px;top:98px;width:100px;height:63px;object-fit:cover;" />
+    <img src="./espa%C3%B1a.png" alt="" onerror="this.style.display='none'" style="position:absolute;left:${MITAD + MITAD / 2 - 50}px;top:98px;width:100px;height:63px;object-fit:cover;" />
     ${partes.map(p => p.band).join('')}
     <div style="position:absolute;left:${MITAD - 3}px;top:60px;width:6px;height:${BOT - 60}px;background:rgba(0,0,0,0.4);"></div>
     ${partes.map(p => p.cont).join('')}
@@ -7044,6 +7052,7 @@ async function renderPlantillaPresentacion(container) {
         <div style="position:absolute;left:60px;top:10px;background:rgba(15,23,32,0.78);border-radius:10px;padding:4px 20px;display:flex;align-items:baseline;gap:14px;">
           <span class="pl-t pl-t-m" style="font-size:34px;">${safeText(t?.label || '')}</span><span class="pl-sub" style="font-size:22px;">${safeText(temporada)}</span></div>
         ${plLeyendaCirculo(state.fichaGridOrder || { tl: 'mental', tr: 'tecnico', bl: 'condicional', br: 'tactico' }, mediasRP(jugs.map(j => f1Map[j.id]).filter(Boolean)))}
+        ${plLeyendaResi(colocados)}
         ${colocados.map(j => plCardJugador(j, f1Map[j.id], pos[j.id].x, pos[j.id].y, undefined, fsNombresCampo(colocados))).join('')}`, '#1f6b2a')}`;
     const fCampo = campoHost.querySelector('.pl-frame'); if (fCampo) fCampo.dataset.plObs = 'campo';
     obsMontar();
