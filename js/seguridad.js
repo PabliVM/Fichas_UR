@@ -103,6 +103,8 @@ export async function exigirDobleFactor(user) {
   if (!estado.ok) {
     // Servidor sin configurar todavía (falta la clave en Vercel): se deja entrar para no bloquear a nadie, y queda registrado.
     const sinConfig = estado.status === 503 || estado.status === 404;
+    // Sin configurar: se entra directamente, sin pantalla ni botón (queda anotado). Cuando se active en Vercel, se pedirá el código.
+    if (sinConfig) { auditar('entrada sin doble factor', 'servidor sin configurar'); return true; }
     const el = pantalla(`${titulo('Verificación en dos pasos')}
       <p class="text-sm text-muted mb-16">${sinConfig
         ? 'La verificación en dos pasos todavía no está configurada en el servidor (ver SEGURIDAD.md).'
