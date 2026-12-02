@@ -6775,6 +6775,10 @@ function plMapaNivel(tLabel, temporada, items, modo = 'r') {
     { lab: '<3', bg: '#f0728f', ok: v => v != null && v < 3 },
   ];
   const POR_FILA = 6, ITEM_W = 150, TOP = 165, BOT = 1310, GAP = 16, MITAD = PL_W / 2;
+  // Nombres: todos con la misma letra y la misma píldora (según el más largo de la diapositiva).
+  const maxNom = Math.max(1, ...items.map(it => rotuloCorto(it.j).length));
+  const FS_PARTE = maxNom > 22; // muy largo: 2 líneas, pero igual para todos
+  const FS_NOMBRE = FS_PARTE ? 13 : Math.max(12, Math.min(17, Math.floor((ITEM_W - 24) / (maxNom * 0.66))));
   const datos = bandas.map(b => {
     const its = items.filter(it => b.ok(notaDe(it))).sort((a, c2) => (notaDe(c2) ?? -1) - (notaDe(a) ?? -1));
     const izq = its.filter(it => conf(it).lado === 'izq'), der = its.filter(it => conf(it).lado === 'der');
@@ -6804,7 +6808,7 @@ function plMapaNivel(tLabel, temporada, items, modo = 'r') {
       return `<div style="position:absolute;left:${cx - ITEM_W / 2}px;top:${top}px;width:${ITEM_W}px;height:${D + 44}px;">
         ${foto}
         <div ${rpAttrs(pl, modo === 'p' ? 'p' : 'r').slice(5)}style="position:absolute;left:${(ITEM_W + D) / 2 - dN * 0.55}px;top:${-dN * 0.25}px;width:${dN}px;height:${dN}px;border-radius:50%;background:${bgN};color:${fgN};border:3px solid #fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${Math.max(12, Math.min(26, Math.round((dN - 6) / (txtNota.length > 1 ? txtNota.length * 0.58 : 1.4))))}px;line-height:1;letter-spacing:-0.5px;font-family:system-ui,sans-serif;">${safeText(txtNota)}</div>
-        <div style="position:absolute;left:50%;top:${D + 8}px;transform:translateX(-50%);max-width:${ITEM_W + 6}px;cursor:pointer;background:${cf.bg};color:${cf.fg};font-family:system-ui,sans-serif;font-weight:800;font-size:${ap.length > 18 ? 13 : ap.length > 13 ? 15 : 17}px;padding:3px 12px;border-radius:14px;width:max-content;text-align:center;line-height:1.15;box-sizing:border-box;" data-ir-ficha="${it.j.id}" title="${safeText(ap)} · abrir su ficha">${safeText(ap)}</div></div>`;
+        <div style="position:absolute;left:50%;top:${D + 8}px;transform:translateX(-50%);max-width:${ITEM_W + 6}px;cursor:pointer;background:${cf.bg};color:${cf.fg};font-family:system-ui,sans-serif;font-weight:800;font-size:${FS_NOMBRE}px;padding:3px 6px;border-radius:14px;width:${ITEM_W - 12}px;white-space:${FS_PARTE ? 'normal' : 'nowrap'};overflow:hidden;text-overflow:ellipsis;text-align:center;line-height:1.15;box-sizing:border-box;" data-ir-ficha="${it.j.id}" title="${safeText(ap)} · abrir su ficha">${safeText(ap)}</div></div>`;
     }).join('');
     return { band: `<div style="position:absolute;left:20px;top:${y0}px;width:${PL_W - 40}px;height:${h}px;background:${d.b.bg};border-radius:70px;"></div>`, cont: `${lado(d.izq, 40, MITAD - 10)}${lado(d.der, MITAD + 10, PL_W - 40)}
       <div style="position:absolute;left:${MITAD - 70}px;top:${y0 + 14}px;width:140px;height:56px;border-radius:28px;background:#14306e;color:#fff;font-family:system-ui,sans-serif;font-weight:900;font-size:34px;display:flex;align-items:center;justify-content:center;">${safeText(d.b.lab)}</div>` };
