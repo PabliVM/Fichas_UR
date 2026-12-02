@@ -3389,6 +3389,36 @@ function columnasPlantillaCondicional() {
   ];
 }
 
+// Código de equipo de los archivos de GPS → equipos de la app.
+function equiposDeCodigo(raw) {
+  const t = normalizeTxt(raw).replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!t) return [];
+  const M = { castilla: ['castilla'], rmc: ['rmc'], 'real madrid c': ['rmc'], ja: ['juvenil-a'], jb: ['juvenil-b'], jc: ['juvenil-c'], ca: ['cadete-a'], cb: ['cadete-b'], 'ca cb': ['cadete-a', 'cadete-b'], ia: ['infantil-a'], ib: ['infantil-b'], aa: ['alevin-a'] };
+  return M[t] || TEAMS.filter(x => normalizeTxt(x.label) === t).map(x => x.key);
+}
+// Jugador de una fila del archivo de GPS. seguro = alias ya confirmado o nombre exacto; propuesto = el que más palabras comparte (revisar).
+function identificarJugadorCond(nombre, equipos = []) {
+  const m = matchJugador(nombre, state.players, { teamKey: equipos.length === 1 ? equipos[0] : null });
+  if (m.status === 'auto') return { playerId: m.playerId, candidatos: m.candidates || [], seguro: true };
+  const pal = x => normalizeTxt(x).replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length > 1);
+  const wf = pal(nombre);
+  // Candidatos: los del buscador y, además, cualquiera que comparta nombre de pila y un apellido.
+  const extra = state.players.filter(p => { const wp = pal(`${p.nombre || ''} ${p.apellidos || ''}`); return wp[0] && wp[0] === wf[0] && wp.slice(1).some(w => wf.slice(1).includes(w)); });
+  const cands = [...new Map([...(m.candidates || []), ...extra].map(p => [p.id, p])).values()];
+  const punt = p => {
+    const wp = pal(`${p.nombre || ''} ${p.apellidos || ''} ${p.nombreDeportivo || ''}`);
+    return wf.filter(w => wp.includes(w)).length + (equipos.includes(p.teamKey) ? 0.5 : 0);
+  };
+  // Su primer apellido (sin "de", "del"…) tiene que venir en el archivo: "Adrián Bielsa" no vale para "Adrian Morales Diaz".
+  const PART = ['de', 'del', 'la', 'las', 'los', 'san', 'y'];
+  const apClave = p => pal(p.apellidos || '').find(w => !PART.includes(w));
+  const valido = p => { const a = apClave(p); return !a || wf.includes(a) || pal(p.nombreDeportivo || '').some(w => wf.includes(w) && !PART.includes(w)); };
+  const orden = cands.filter(valido).map(p => ({ p, s: punt(p) })).sort((a, b) => b.s - a.s);
+  const top = orden[0], seg = orden[1];
+  const propuesto = top && top.s >= 2 && (!seg || top.s > seg.s) ? top.p.id : '';
+  return { playerId: propuesto, candidatos: [...orden.map(x => x.p), ...cands.filter(p => !valido(p))], seguro: false, propuesto: !!propuesto, puntos: top?.s || 0 };
+}
+
 // Carga de datos condicionales (media/máxima de una evaluación) desde Excel/CSV o lista pegada.
 function buildCondImportHTML() {
   const evs = regEvaluaciones || [];
@@ -3439,11 +3469,13 @@ function buildCondImportHTML() {
   const ev = evs.find(e => e.id === condImport.evalId);
   const todos = [...state.players].sort(ordenJugadores);
   const n = condImport.filas.filter(f => f.playerId).length;
+  const nSeg = condImport.filas.filter(f => f.playerId && f.seguro).length, nRev = n - nSeg;
   return `
     <div class="card mb-16">
       <div class="card-title">Datos condicionales · ${safeText(ev ? `${ev.temporada} · ${ev.nombre}` : '')} (${condImport.filas.length} filas)</div>
       <div class="card-body">
         <p class="text-xs text-muted mb-8"><strong>Columnas:</strong> ${cols.map(c => `${safeText(c.titulo)} → ${c.item ? safeText(c.item) + (c.tipo === 'max' ? ' (máx.)' : '') : ''}${c.item && c.base ? ' · ' : ''}${c.base ? `${safeText(c.base)} (✔▬✘)` : ''}`).join(' · ')}${ignoradas ? `<br><strong>Ignoradas:</strong> ${ignoradas}` : ''}</p>
+        <p class="text-sm mb-8"><b style="color:#16a34a;">✓ ${nSeg} identificados</b> · <b style="color:#b45309;">⚠ ${nRev} propuestos (revisa los de fondo amarillo)</b> · <span class="text-muted">${condImport.filas.length - n} sin jugador (no se guardan)</span></p>
         <p class="text-xs text-muted mb-8">Revisa el jugador de cada fila (los dudosos o no encontrados quedan sin asignar). A los de alevín e infantil se les guardan los símbolos y al resto los números. Si un dato ya tenía otro valor, el cambio queda en el histórico.</p>
         <div style="overflow:auto;max-height:420px;">
           <table class="table table-compact">
@@ -3451,7 +3483,7 @@ function buildCondImportHTML() {
             <tbody>${condImport.filas.map((f, i) => `
               <tr>
                 <td>${safeText(f.nombre)}</td>
-                <td><select class="select" data-cimp-i="${i}" style="min-width:200px;${f.playerId ? '' : 'border-color:#f59e0b;'}">
+                <td><select class="select" data-cimp-i="${i}" title="${f.playerId ? (f.seguro ? 'Identificado' : 'Propuesto: revísalo') : 'Sin jugador: elige uno o déjalo sin guardar'}" style="min-width:200px;${f.playerId ? (f.seguro ? 'border-color:#16a34a;' : 'border-color:#f59e0b;border-width:2px;background:#fffbeb;') : 'border-color:#cbd5e1;color:#64748b;'}">
                   <option value="">— no guardar —</option>
                   ${f.candidatos.length ? `<optgroup label="Parecidos">${f.candidatos.map(j => `<option value="${j.id}" ${j.id === f.playerId ? 'selected' : ''}>${safeText(nombreCompleto(j))}</option>`).join('')}</optgroup>` : ''}
                   <optgroup label="Todos">${todos.map(j => `<option value="${j.id}" ${j.id === f.playerId && !f.candidatos.some(c => c.id === j.id) ? 'selected' : ''}>${safeText(nombreCompleto(j))}</option>`).join('')}</optgroup>
@@ -4389,11 +4421,17 @@ function renderPanelJugadores(container) {
       if (!filas2D) return;
       const { columnas, filas } = leerTablaCondicional(filas2D, state.aspectosComunes.condicional || [], CONDICIONAL_BASE, state.condicionalDesc);
       if (!filas.length) { showError('No hay filas con jugador.'); return; }
+      // Columna de equipo del archivo ("Equipo actual": CASTILLA, RMC, JA, JB, JC, CA_CB…) para desempatar.
+      const cab = (filas2D[0] || []).map(t => normalizeTxt(t).trim());
+      const iEq = cab.findIndex(t => t === 'equipo actual') >= 0 ? cab.findIndex(t => t === 'equipo actual') : cab.findIndex(t => t === 'equipo');
       filas.forEach(f => {
-        const m = matchJugador(f.nombre, state.players);
-        f.candidatos = m.candidates || [];
-        // Un único parecido (p. ej. solo el nombre de pila): se propone ese jugador.
-        f.playerId = m.status === 'auto' ? m.playerId : (m.status === 'dudoso' && f.candidatos.length === 1 ? f.candidatos[0].id : '');
+        const equipos = iEq >= 0 ? equiposDeCodigo(filas2D[f.fila + 1]?.[iEq]) : [];
+        Object.assign(f, identificarJugadorCond(f.nombre, equipos));
+      });
+      // Un jugador, una fila: si ya está identificado seguro, no se propone en otra; entre propuestas, gana la de más palabras en común.
+      const usados = new Set(filas.filter(f => f.seguro && f.playerId).map(f => f.playerId));
+      [...filas].filter(f => !f.seguro && f.playerId).sort((a, b) => b.puntos - a.puntos).forEach(f => {
+        if (usados.has(f.playerId)) f.playerId = ''; else usados.add(f.playerId);
       });
       condImport = { evalId: condImport.evalId, columnas, filas };
       renderPanelJugadores(container);
@@ -4403,7 +4441,8 @@ function renderPanelJugadores(container) {
     }
   });
   container.querySelectorAll('[data-cimp-i]').forEach(sel => sel.addEventListener('change', () => {
-    condImport.filas[+sel.dataset.cimpI].playerId = sel.value;
+    const f = condImport.filas[+sel.dataset.cimpI];
+    f.playerId = sel.value; f.seguro = !!sel.value; f.confirmado = !!sel.value;
     renderPanelJugadores(container);
   }));
   container.querySelector('#cimp-guardar')?.addEventListener('click', async e => {
@@ -4446,6 +4485,16 @@ function renderPanelJugadores(container) {
         console.error('[Condicional] Guardar', id, err);
         fallos.push(nombreVisible(prev));
       }
+    }
+    // Nombre tal cual viene en el archivo → alias del jugador: la próxima importación lo reconoce solo (nunca cambia su nombre).
+    const nrm = x => normalizeTxt(x).replace(/[^a-z0-9]+/g, ' ').trim();
+    for (const f of condImport.filas.filter(f => f.playerId && f.nombre)) {
+      const j = state.players.find(p => p.id === f.playerId); if (!j) continue;
+      if (nrm(`${j.nombre || ''} ${j.apellidos || ''}`) === nrm(f.nombre) || (j.aliases || []).some(a => nrm(a) === nrm(f.nombre))) continue;
+      try {
+        if (!isFirebaseUnconfigured()) await updateDocument('jugadores', j.id, { aliases: arrayUnion(f.nombre) });
+        setState({ players: state.players.map(p => p.id === j.id ? { ...p, aliases: [...(p.aliases || []), f.nombre] } : p) });
+      } catch (err) { console.error('[Condicional] Alias', j.id, err); }
     }
     condImport = null;
     renderPanelJugadores(container);
