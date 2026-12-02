@@ -3792,6 +3792,7 @@ function renderPanelJugadores(container) {
             <div class="card" style="position:absolute;left:0;top:calc(100% + 4px);z-index:30;margin:0;padding:6px;min-width:280px;display:flex;flex-direction:column;gap:2px;box-shadow:0 8px 24px rgba(15,23,42,.18);">
               <button class="btn btn-ghost" id="jug-add" style="justify-content:flex-start;text-align:left;flex-direction:column;align-items:flex-start;"><b>Un jugador</b><span class="text-xs text-muted">Rellenar su ficha a mano</span></button>
               <button class="btn btn-ghost" id="jug-import" style="justify-content:flex-start;text-align:left;flex-direction:column;align-items:flex-start;"><b>Varios / actualizar datos</b><span class="text-xs text-muted">Excel, texto pegado o foto</span></button>
+              <button class="btn btn-ghost" id="jug-cond-import" style="justify-content:flex-start;text-align:left;flex-direction:column;align-items:flex-start;"><b>Datos condicionales (GPS)</b><span class="text-xs text-muted">Excel o CSV de partidos: media y máxima por evaluación</span></button>
             </div>
           </details>
           <button class="btn" id="jug-exportar" title="Elige qué jugadores y qué datos">⬇ Exportar a Excel</button>
