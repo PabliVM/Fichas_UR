@@ -330,10 +330,14 @@ async function guardarNotasManuales(j, evKey, mapa) {
   catch (err) { console.error(err); showError('No se pudo guardar la nota manual.'); }
 }
 
+// Notas de cada ítem (técnico, táctico, mental) puestas a mano (clic en la nota de la Ficha 2): mandan sobre la media de las encuestas.
+// jugadores/{id}.notasItemManualPorEval[evaluación] = { 'Pase': 4, … }
+const compConManual = (media, jugador, evalId) => ({ ...(media?.porCompetencia || {}), ...(jugador?.notasItemManualPorEval?.[evalId || 'sin-evaluacion'] || {}) });
 function buildFichaRealData(positionKey, media, jugador, evalId, ref) {
   const schema = state.criteriaSchemas[positionKey] || {};
-  const comp = media?.porCompetencia || {};
-  const rated = list => (list || []).map(label => ({ label, value: comp[label] ?? null }));
+  const comp = compConManual(media, jugador, evalId);
+  const autoComp = media?.porCompetencia || {}, manoItems = jugador?.notasItemManualPorEval?.[evalId || 'sin-evaluacion'] || {};
+  const rated = list => (list || []).map(label => ({ label, value: comp[label] ?? null, auto: autoComp[label] ?? null, mano: manoItems[label] != null }));
   const base = esEquipoBase(jugador?.teamKey);
   const evKey = evalId || 'sin-evaluacion';
   const condicional = base ? condicionalBaseItems(jugador, evKey) : condicionalItems(positionKey, comp, jugador, evalId);
@@ -399,7 +403,7 @@ function buildFicha1RealData(positionKey, media, jugador, aspectos, evalId) {
   const mental = state.aspectosComunes.mental || [];
   const mid = Math.ceil(mental.length / 2);
   const positionLabel = state.positions.find(p => p.key === positionKey)?.label || FICHA1_DEMO_DATA.player.position;
-  const comp = media?.porCompetencia || {};
+  const comp = compConManual(media, jugador, evalId);
   const tactico = schema.tactico || [];
   const orderByTactico = selected => tactico.filter(t => (selected || []).includes(t));
   const withStatus = label => ({ label, status: bandKeyForValue(comp[label], state.scoreBands) });
@@ -7339,6 +7343,7 @@ async function renderPlantillaPresentacion(container) {
   // Agrupa por la posición del jugador (la de su ficha / plantilla); si no tiene, la de su evaluación.
   // Color forzado de un círculo (desde cualquier ficha): campograma y portadas de posición se rehacen al momento.
   const sepJugadores = {};
+  const rehacerFichas = {}; // jugId → funciones que vuelven a pintar sus fichas (tras cambiar la nota de un ítem)
   const alForzar = async e => {
     if (!container.isConnected || !lista.isConnected) { document.removeEventListener('rm:color-forzado', alForzar); return; }
     const { jugId, bloque, hex } = e.detail || {};
@@ -7385,6 +7390,20 @@ async function renderPlantillaPresentacion(container) {
     }
   };
   document.addEventListener('rm:perfil-cambiado', alCambiarPerfil);
+  const alCambiarItem = async e => {
+    if (!container.isConnected || !lista.isConnected) { document.removeEventListener('rm:item-cambiado', alCambiarItem); return; }
+    const fns = rehacerFichas[e.detail?.jugId]; if (!fns) return;
+    fns.forEach(f => f());
+    dibujarCampo(); dibujarMapa();
+    for (const [titulo, js] of Object.entries(sepJugadores)) {
+      if (!js.some(x => x.id === e.detail.jugId)) continue;
+      const viejo = lista.querySelector(`[data-pl-obs="${CSS.escape(`sep.${titulo}`)}"]`); if (!viejo) continue;
+      viejo.insertAdjacentHTML('afterend', plSeparadorPosicion(c, titulo, js, f1Map));
+      const nuevo = viejo.nextElementSibling; nuevo.dataset.plObs = `sep.${titulo}`; viejo.remove();
+    }
+    await aplicarSinFondo(lista); ajustarSlides(lista); lista.querySelectorAll('.ficha-wrap').forEach(w => fitFichaToFrame(w));
+  };
+  document.addEventListener('rm:item-cambiado', alCambiarItem);
   // Símbolos ✔ ▬ ✘ del condicional (alevines/infantiles): el cuarto Condicional del campograma y portadas cambia al momento.
   const alCambiarCBase = async e => {
     if (!container.isConnected || !lista.isConnected) { document.removeEventListener('rm:cbase-cambiado', alCambiarCBase); return; }
@@ -7442,6 +7461,11 @@ async function renderPlantillaPresentacion(container) {
       renderFichaPagina1(sec.querySelector('[data-pr-f1]'), buildFicha1RealData(prep.fPos, prep.fMedia, j, prep.aspectosTxt, prep.evSel?.eid), LOGO_PATH, state.fichaColors);
       if (!dup) guardarCamisetasAlCambiar(sec.querySelector('[data-pr-f1]'), j, prep.evSel?.eid, prep.fPos);
       renderFichaDetalle(sec.querySelector('[data-pr-f2]'), buildFichaRealData(prep.fPos, prep.fMedia, j, prep.evSel?.eid, refDe(j, prep)), LOGO_PATH, state.scoreBands, undefined, state.fichaColors, state.fichaGridOrder);
+      (rehacerFichas[j.id] = rehacerFichas[j.id] || []).push(() => {
+        renderFichaPagina1(sec.querySelector('[data-pr-f1]'), buildFicha1RealData(prep.fPos, prep.fMedia, j, prep.aspectosTxt, prep.evSel?.eid), LOGO_PATH, state.fichaColors);
+        renderFichaDetalle(sec.querySelector('[data-pr-f2]'), buildFichaRealData(prep.fPos, prep.fMedia, j, prep.evSel?.eid, refDe(j, prep)), LOGO_PATH, state.scoreBands, undefined, state.fichaColors, state.fichaGridOrder);
+        if (!dup) f1Map[j.id] = buildFicha1RealData(prep.fPos, prep.fMedia, j, prep.aspectosTxt, prep.evSel?.eid);
+      });
       sec.querySelector('[data-pr-desc]')?.addEventListener('click', e => proponerDescripcion(e.currentTarget, sec.querySelector('[data-pr-f1] .p1-desc-text'), j, prep.evSel, prep.aspectosTxt, sec.querySelector('[data-pr-textos]')));
       const f1Pr = sec.querySelector('[data-pr-f1]'), f2Pr = sec.querySelector('[data-pr-f2]');
       if (dup) [f1Pr, f2Pr].forEach(w => { w.querySelectorAll('[contenteditable]').forEach(el => { el.contentEditable = 'false'; }); w.querySelectorAll('.ficha-manual').forEach(i => { i.disabled = true; }); }); // la duplicada no se edita
@@ -7739,11 +7763,11 @@ function editarNotaRP(el) {
   if (!puedeEditar('jugadores.fichas') && !puedeEditar('plantillas.pres')) { showError('No tienes permiso para cambiar notas.'); return; }
   const k = el.dataset.rpEdit, [jid, evKey] = el.dataset.rpRef.split('|');
   const j = state.players.find(x => x.id === jid); if (!j) return;
-  const perfil = k === 'perfil' ? el.dataset.rpPerfil : null;
-  const nombre = perfil ? `Perfil ${perfil}` : k === 'r' ? 'Rendimiento' : 'Proyección';
-  const actualM = perfil ? j.perfilManualPorEval?.[evKey]?.[slugify(perfil)] : j.rpManualPorEval?.[evKey]?.[k];
+  const perfil = k === 'perfil' ? el.dataset.rpPerfil : null, item = k === 'item' ? el.dataset.rpItem : null;
+  const nombre = item || (perfil ? `Perfil ${perfil}` : k === 'r' ? 'Rendimiento' : 'Proyección');
+  const actualM = item ? j.notasItemManualPorEval?.[evKey]?.[item] : perfil ? j.perfilManualPorEval?.[evKey]?.[slugify(perfil)] : j.rpManualPorEval?.[evKey]?.[k];
   const origen = el.closest('[data-pl-obs]')?.dataset.plObs || null; // diapositiva donde se cambia
-  const guardar = v => perfil ? guardarNotaPerfil(j, evKey, perfil, v, el.dataset.rpAuto || '', el.dataset.rpRef, origen) : guardarNotaRP(j, evKey, k, v, el.dataset.rpAuto || '', el.dataset.rpRef, origen);
+  const guardar = v => item ? guardarNotaItem(j, evKey, item, v, el.dataset.rpAuto || '') : perfil ? guardarNotaPerfil(j, evKey, perfil, v, el.dataset.rpAuto || '', el.dataset.rpRef, origen) : guardarNotaRP(j, evKey, k, v, el.dataset.rpAuto || '', el.dataset.rpRef, origen);
   const auto = el.dataset.rpAuto || '';
   document.querySelectorAll('.rm-menu-rp').forEach(m => m.remove());
   const rc = el.getBoundingClientRect();
@@ -7772,6 +7796,22 @@ function editarNotaRP(el) {
   document.body.appendChild(m);
   inp.focus(); inp.select();
   setTimeout(() => document.addEventListener('mousedown', fuera, true), 0);
+}
+async function guardarNotaItem(j, evKey, item, v, auto) {
+  const q = `${item}:`;
+  { const a = j.notasItemManualPorEval?.[evKey]?.[item];
+    anotarEnTodas(j, ['j2', 'j1'], ['campo', 'sep'], v != null ? `${q} ${a != null ? fmtNota(a) : `media (${auto || '—'})`} → ${fmtNota(v)}` : null, q); }
+  const mapa = { ...(j.notasItemManualPorEval?.[evKey] || {}) };
+  if (v == null) delete mapa[item]; else mapa[item] = Math.round(v * 100) / 100;
+  const hay = Object.keys(mapa).length > 0;
+  const todo = { ...(j.notasItemManualPorEval || {}) };
+  if (hay) todo[evKey] = mapa; else delete todo[evKey];
+  j.notasItemManualPorEval = todo;
+  const enEstado = state.players.find(x => x.id === j.id); if (enEstado && enEstado !== j) enEstado.notasItemManualPorEval = todo;
+  try { await updateMapEntry('jugadores', j.id, 'notasItemManualPorEval', evKey, hay ? mapa : null); showSuccess(v != null ? `${item}: ${fmtNota(v)}` : `${item}: media de las encuestas.`); }
+  catch (err) { console.error(err); showError('No se pudo guardar la nota.'); return; }
+  // Cambia medias, radar y colores: se rehacen las fichas de ese jugador (y lo que dependa en la presentación).
+  document.dispatchEvent(new CustomEvent('rm:item-cambiado', { detail: { jugId: j.id } }));
 }
 async function guardarNotaPerfil(j, evKey, perfil, v, auto, ref, origen = null) {
   const sk = slugify(perfil), q = `Perfil ${perfil}:`;
@@ -7814,6 +7854,12 @@ async function guardarNotaRP(j, evKey, k, v, auto, ref, origen = null) {
 // ── EVENTOS GLOBALES ─────────────────────────────
 
 function setupEvents() {
+  // Nota de un ítem cambiada a mano: si su ficha está abierta en Jugadores, se vuelve a pintar.
+  document.addEventListener('rm:item-cambiado', e => {
+    if (state.activeTab !== 'jugadores' || jugFichaId !== e.detail?.jugId) return;
+    const panel = document.querySelector('.tab-panel[data-tab="jugadores"]');
+    if (panel) preservandoScroll(() => renderPanelJugadores(panel));
+  });
   // Nota R / P a mano (antes que el enlace a la ficha: el círculo del mapa de nivel está dentro de uno).
   document.addEventListener('click', e => {
     const el = e.target.closest?.('[data-rp-edit]');
