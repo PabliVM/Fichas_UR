@@ -54,6 +54,7 @@ export function renderColumnasEncuesta(container) {
       ${state.positions.map(p => `<button class="btn ${p.key === cePos ? 'btn-primary' : 'btn-sm'}" data-ce-pos="${p.key}">${safeText(p.label)}</button>`).join('')}
       <span style="width:16px;"></span>
       <button class="btn btn-sm" id="ce-reset" ${hayCambios ? '' : 'disabled'}>Restaurar plantilla de esta posición</button>
+      ${/porter/i.test(`${cePos} ${state.positions.find(p => p.key === cePos)?.label || ''}`) ? '<button class="btn btn-sm btn-primary" id="ce-porteros" title="36 columnas: 7 defensivas, 5 ofensivas, textos, 9 mentales, perfil técnico, inteligencia táctica, perfil físico, perfil condicional y maduración (sin preguntas técnicas)">🧤 Formato encuesta de porteros</button>' : ''}
     </div>
     <div style="overflow-x:auto;"><table class="table table-compact">
       <thead><tr><th>Nº</th><th>Plantilla</th><th>Nombre en la BBDD</th><th>Va a (competencia)</th></tr></thead>
@@ -82,6 +83,28 @@ export function renderColumnasEncuesta(container) {
     guardar(cePos, b.num, { nombre: a.nombre, destino: a.destino });
     rerender();
   }));
+  // Encuesta de porteros (36 columnas, sin preguntas técnicas): 7-13 defensivas, 14-18 ofensivas, 19-22 textos,
+  // 23-31 mentales, 32 perfil técnico, 33 inteligencia táctica, 34 perfil físico, 35 perfil condicional, 36 maduración.
+  container.querySelector('#ce-porteros')?.addEventListener('click', () => {
+    const sch = state.criteriaSchemas[cePos] || {};
+    const def = sch.competenciasDefensivas || [], of = sch.competenciasOfensivas || [];
+    if (!confirm(`¿Poner las columnas de ${state.positions.find(p => p.key === cePos)?.label || cePos} con el formato de la encuesta de porteros?\n\n7-13: ${def.length} defensivas · 14-18: ${of.length} ofensivas · 33-36: inteligencia táctica, perfil físico, perfil condicional, maduración · sin preguntas técnicas.`)) return;
+    const todo = JSON.parse(JSON.stringify(state.columnasEncuesta || {}));
+    const o = {};
+    if (def.length === 7 && of.length === 5) {
+      def.forEach((c, i) => { o[7 + i] = { nombre: c, destino: c }; });
+      of.forEach((c, i) => { o[14 + i] = { nombre: c, destino: c }; });
+    }
+    o[32] = { nombre: 'Perfil técnico', destino: '@x_ptec' };
+    o[33] = { nombre: 'Inteligencia táctica', destino: '@x_intel' };
+    o[34] = { nombre: 'Perfil físico', destino: '@x_pfis' };
+    o[35] = { nombre: 'Perfil condicional', destino: '@x_pcond' };
+    o[36] = { nombre: 'Maduración biológica', destino: '@x_madur' };
+    for (let n = 37; n <= 51; n++) o[n] = { nombre: '(no está en la encuesta de porteros)', destino: '' };
+    todo[cePos] = { ...(todo[cePos] || {}), ...o };
+    setState({ columnasEncuesta: todo });
+    rerender();
+  });
   container.querySelector('#ce-reset')?.addEventListener('click', () => {
     const todo = JSON.parse(JSON.stringify(state.columnasEncuesta || {}));
     delete todo[cePos];
