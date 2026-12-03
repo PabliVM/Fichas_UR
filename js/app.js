@@ -197,6 +197,9 @@ function condicionalBaseItems(jugador, evKey) {
   return CONDICIONAL_BASE.map(label => ({ label, key: slugify(label), simbolo: m[slugify(label)] || '' }));
 }
 async function guardarCondicionalBase(j, evKey, mapa) {
+  { const antes = j.condicionalBasePorEval?.[evKey] || {}, SIM = { ok: '✔', dash: '▬', fail: '✘' };
+    const c = CONDICIONAL_BASE.filter(l => (antes[slugify(l)] || '') !== (mapa[slugify(l)] || ''));
+    if (c.length) anotarCambio(j, 'j2', c.map(l => `Condicional ${l}: ${SIM[antes[slugify(l)]] || '—'} → ${SIM[mapa[slugify(l)]] || '—'}`).join(' · ')); }
   const prev = { condicionalBasePorEval: JSON.parse(JSON.stringify(j.condicionalBasePorEval || {})) };
   const todo = { ...(j.condicionalBasePorEval || {}), [evKey]: mapa };
   j.condicionalBasePorEval = todo;
@@ -227,6 +230,7 @@ const hexDeBandas = m => (m == null ? '#ffffff' : ([...(state.scoreBands || [])]
 // Color forzado de un cuarto del círculo (clic en el círculo de la Ficha 2): jugadores/{id}.fichaColoresForzados[evaluación] = { bloque: '#hex' }.
 // Manda sobre las notas M y las medias, en todas las fichas y diapositivas de ese jugador y evaluación.
 async function guardarColorForzado(j, evKey, bloque, hex) {
+  anotarCambio(j, 'j1', hex ? `Color ${NOMBRE_BLOQUE_OBS[bloque] || bloque} del círculo forzado a ${nombreColorObs(hex)}` : `Color ${NOMBRE_BLOQUE_OBS[bloque] || bloque} del círculo vuelve al automático`);
   const mapa = { ...(j.fichaColoresForzados?.[evKey] || {}) };
   if (hex) mapa[bloque] = hex; else delete mapa[bloque];
   const hay = Object.keys(mapa).length > 0;
@@ -244,7 +248,35 @@ async function guardarColorForzado(j, evKey, bloque, hex) {
 }
 
 // Notas manuales de la Ficha 2: se guardan por jugador y evaluación (jugadores/{id}.fichaNotasManuales[evaluación] = { 'bloque|ítem': nota }).
+// ── TRAZABILIDAD: cada cambio a mano en una ficha se apunta solo en sus observaciones de la presentación ──
+// (plantillas/{temporada__equipo}.observaciones["j1.<id>" | "j2.<id>"]): "03/12/2026 · Laura: Color Mental → verde".
+const NOMBRE_BLOQUE_OBS = { mental: 'Mental', tecnico: 'Técnico', tactico: 'Táctico', condicional: 'Condicional' };
+const nombreColorObs = hex => ({ '#22c55e': 'verde', '#eab308': 'amarillo', '#ef4444': 'rojo', '#ffffff': 'blanco', '#f59e0b': 'naranja' })[String(hex || '').toLowerCase()] || hex;
+let colaObs = Promise.resolve(); // de una en una: dos cambios seguidos no se pisan la nota
+function anotarCambio(j, ficha, texto) { colaObs = colaObs.then(() => anotarCambioYa(j, ficha, texto)); return colaObs; }
+async function anotarCambioYa(j, ficha, texto) {
+  try {
+    if (!j?.id || !texto || isFirebaseUnconfigured()) return;
+    const teamKey = (plVista.modo === 'pres' && plVista.teamKey) ? plVista.teamKey : j.teamKey;
+    if (!teamKey) return;
+    await ensurePlantillas();
+    const temporada = state.season, key = `${ficha}.${j.id}`;
+    const prev = plantillasCache.find(d => d.id === plantillaDocId(temporada, teamKey))?.observaciones?.[key] || '';
+    const p = perfilActual();
+    const quien = String(p?.nombre || p?.email || '').split('@')[0].trim();
+    const linea = `${new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })}${quien ? ` · ${quien}` : ''}: ${texto}`;
+    const val = prev ? `${prev}\n${linea}` : linea;
+    await guardarPlantillaEntrada(temporada, teamKey, 'observaciones', key, val);
+    document.dispatchEvent(new CustomEvent('rm:obs-auto', { detail: { teamKey, key, val } }));
+  } catch (err) { console.warn('[Observaciones] No se pudo anotar el cambio:', err); }
+}
+
 async function guardarNotasManuales(j, evKey, mapa) {
+  const antes = { ...(j.fichaNotasManuales?.[evKey] || {}) };
+  const cambios = [...new Set([...Object.keys(antes), ...Object.keys(mapa)])].filter(k => antes[k] !== mapa[k]);
+  if (cambios.length) anotarCambio(j, 'j2', cambios.length > 4
+    ? `${cambios.length} notas M cambiadas (${[...new Set(cambios.map(k => NOMBRE_BLOQUE_OBS[k.split('|')[0]] || k.split('|')[0]))].join(', ')})`
+    : cambios.map(k => `Nota M ${k.split('|')[1] || k}: ${antes[k] != null ? fmtNota(antes[k]) : '—'} → ${mapa[k] != null ? fmtNota(mapa[k]) : '—'}`).join(' · '));
   const hay = Object.keys(mapa).length > 0;
   const todo = { ...(j.fichaNotasManuales || {}) };
   if (hay) todo[evKey] = mapa; else delete todo[evKey];
@@ -6997,6 +7029,13 @@ async function renderPlantillaPresentacion(container) {
     });
     obsAnchos(); requestAnimationFrame(obsAnchos);
   };
+  const alObsAuto = e => {
+    if (!container.isConnected || !lista.isConnected) { document.removeEventListener('rm:obs-auto', alObsAuto); return; }
+    const { teamKey, key, val } = e.detail || {}; if (teamKey !== plVista.teamKey) return;
+    plObs = { ...plObs, [key]: val };
+    lista.querySelectorAll(`[data-pl-obs-key="${CSS.escape(key)}"]`).forEach(ta => { if (document.activeElement !== ta) ta.value = val; });
+  };
+  document.addEventListener('rm:obs-auto', alObsAuto);
   lista.addEventListener('focusout', async e => {
     const ta = e.target.closest?.('[data-pl-obs-key]'); if (!ta) return;
     const key = ta.dataset.plObsKey, val = ta.value.trim();
@@ -7677,6 +7716,7 @@ function editarNotaRP(el) {
 }
 async function guardarNotaRP(j, evKey, k, v, auto, ref) {
   const jid = j.id, nombre = k === 'r' ? 'Rendimiento' : 'Proyección';
+  { const a = j.rpManualPorEval?.[evKey]?.[k]; anotarCambio(j, 'j1', `${nombre}: ${a != null ? fmtNota(a) : `media (${auto || '—'})`} → ${v != null ? fmtNota(v) : `media (${auto || '—'})`}`); }
   const mapa = { ...(j.rpManualPorEval?.[evKey] || {}) };
   if (v == null) delete mapa[k]; else mapa[k] = Math.round(v * 100) / 100;
   const hay = Object.keys(mapa).length > 0;
