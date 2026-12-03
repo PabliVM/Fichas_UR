@@ -230,7 +230,8 @@ const hexDeBandas = m => (m == null ? '#ffffff' : ([...(state.scoreBands || [])]
 // Color forzado de un cuarto del círculo (clic en el círculo de la Ficha 2): jugadores/{id}.fichaColoresForzados[evaluación] = { bloque: '#hex' }.
 // Manda sobre las notas M y las medias, en todas las fichas y diapositivas de ese jugador y evaluación.
 async function guardarColorForzado(j, evKey, bloque, hex) {
-  anotarCambio(j, 'j1', hex ? `Color ${NOMBRE_BLOQUE_OBS[bloque] || bloque} del círculo forzado a ${nombreColorObs(hex)}` : `Color ${NOMBRE_BLOQUE_OBS[bloque] || bloque} del círculo vuelve al automático`);
+  { const q = `Color ${NOMBRE_BLOQUE_OBS[bloque] || bloque} del círculo`;
+    anotarCambio(j, 'j1', hex ? `${q} forzado a ${nombreColorObs(hex)}` : null, q); }
   const mapa = { ...(j.fichaColoresForzados?.[evKey] || {}) };
   if (hex) mapa[bloque] = hex; else delete mapa[bloque];
   const hay = Object.keys(mapa).length > 0;
@@ -252,21 +253,30 @@ async function guardarColorForzado(j, evKey, bloque, hex) {
 // (plantillas/{temporada__equipo}.observaciones["j1.<id>" | "j2.<id>"]): "03/12/2026 · Laura: Color Mental → verde".
 const NOMBRE_BLOQUE_OBS = { mental: 'Mental', tecnico: 'Técnico', tactico: 'Táctico', condicional: 'Condicional' };
 const nombreColorObs = hex => ({ '#22c55e': 'verde', '#eab308': 'amarillo', '#ef4444': 'rojo', '#ffffff': 'blanco', '#f59e0b': 'naranja' })[String(hex || '').toLowerCase()] || hex;
+const obsUltima = {}; // última nota escrita por clave (por si la caché aún no tiene el documento)
 let colaObs = Promise.resolve(); // de una en una: dos cambios seguidos no se pisan la nota
-function anotarCambio(j, ficha, texto) { colaObs = colaObs.then(() => anotarCambioYa(j, ficha, texto)); return colaObs; }
-async function anotarCambioYa(j, ficha, texto) {
+// quitar: si se vuelve a lo automático, se borran las líneas de ese mismo dato ("Rendimiento:", "Perfil X:", "Color Mental del círculo") en vez de añadir otra.
+function anotarCambio(j, ficha, texto, quitar = null) { colaObs = colaObs.then(() => anotarCambioYa(j, ficha, texto, quitar)); return colaObs; }
+async function anotarCambioYa(j, ficha, texto, quitar = null) {
   try {
-    if (!j?.id || !texto || isFirebaseUnconfigured()) return;
+    if (!j?.id || (!texto && !quitar) || isFirebaseUnconfigured()) return;
     const teamKey = (plVista.modo === 'pres' && plVista.teamKey) ? plVista.teamKey : j.teamKey;
     if (!teamKey) return;
     await ensurePlantillas();
     const temporada = state.season, key = `${ficha}.${j.id}`;
-    const prev = plantillasCache.find(d => d.id === plantillaDocId(temporada, teamKey))?.observaciones?.[key] || '';
+    const memo = `${temporada}|${teamKey}|${key}`;
+    const enCache = plantillasCache.find(d => d.id === plantillaDocId(temporada, teamKey))?.observaciones;
+    const prev = (enCache && key in enCache ? enCache[key] : obsUltima[memo]) || '';
     const p = perfilActual();
     const quien = String(p?.nombre || p?.email || '').split('@')[0].trim();
-    const linea = `${new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })}${quien ? ` · ${quien}` : ''}: ${texto}`;
-    const val = prev ? `${prev}\n${linea}` : linea;
+    const linea = !texto ? '' : `${new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })}${quien ? ` · ${quien}` : ''}: ${texto}`;
+    const sinDato = l => !quitar || !l.replace(/^[^:]*:\s*/, '').startsWith(quitar);
+    const lineas = String(prev || '').split('\n').filter(l => l.trim() && sinDato(l));
+    if (texto) lineas.push(linea);
+    const val = lineas.join('\n');
+    if (val === prev) return;
     await guardarPlantillaEntrada(temporada, teamKey, 'observaciones', key, val);
+    obsUltima[memo] = val;
     document.dispatchEvent(new CustomEvent('rm:obs-auto', { detail: { teamKey, key, val } }));
   } catch (err) { console.warn('[Observaciones] No se pudo anotar el cambio:', err); }
 }
@@ -380,8 +390,10 @@ function buildFicha1RealData(positionKey, media, jugador, aspectos, evalId) {
     }
     // Ajuste opcional de presentación (PERFIL_AJUSTE; 0 = sin ajuste).
     if (mediaPerfil != null) mediaPerfil = Math.max(0, mediaPerfil - PERFIL_AJUSTE);
+    const auto = mediaPerfil, mano = jugador?.perfilManualPorEval?.[evalId || 'sin-evaluacion']?.[slugify(nombre)];
+    if (mano != null) mediaPerfil = mano; // puesta a mano (clic en el perfil): manda sobre la media
     const bandHex = mediaPerfil == null ? null : ([...state.scoreBands].sort((a, b) => b.min - a.min).find(b => mediaPerfil >= Number(b.min))?.color || null);
-    return { label: nombre, value: mediaPerfil, hex: bandHex, color: bandKeyForValue(mediaPerfil, state.scoreBands) };
+    return { label: nombre, value: mediaPerfil, hex: bandHex, color: bandKeyForValue(mediaPerfil, state.scoreBands), auto, ref: jugador?.id ? `${jugador.id}|${evalId || 'sin-evaluacion'}` : '' };
   });
 
   // Círculo central: igual que la Ficha 2 — color de cada cuarto = banda de la media de las notas del bloque.
@@ -6767,7 +6779,7 @@ function plCardJugador(j, f1, x, y, escala, fsNom = 20) {
   const circ = (n, left) => `<div style="position:absolute;left:${left}px;top:${-k(84 + 17)}px;width:${D}px;height:${D}px;border-radius:50%;background:${n.bg};color:${n.fg};border:${k(3)}px solid #fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${k(n.t.length > 2 ? 24 : 30)}px;font-family:system-ui,sans-serif;">${safeText(n.t)}</div>`;
   const barras = (f1.statusBars || []).slice(0, 3).map(b => {
     const bg = b.hex || '#ffffff';
-    return `<div style="width:${k(240)}px;height:${k(30)}px;box-sizing:border-box;margin-bottom:${k(4)}px;background:${bg};color:#000;border:${k(3)}px solid #0b2a6b;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;font-weight:400;font-size:${k(18)}px;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${safeText(b.label)}</div>`;
+    return `<div ${perfilAttrs(b)}style="width:${k(240)}px;height:${k(30)}px;box-sizing:border-box;margin-bottom:${k(4)}px;background:${bg};color:#000;border:${k(3)}px solid #0b2a6b;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;font-weight:400;font-size:${k(18)}px;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${safeText(b.label)}</div>`;
   }).join('');
   const apellido = rotuloCorto(j);
   const resiCol = PL_RESI[residenciaDe(j)] || PL_RESI[RESI_DEFECTO]; // el nombre, con el color de su residencia (como en el mapa de nivel)
@@ -7331,6 +7343,21 @@ async function renderPlantillaPresentacion(container) {
     }
   };
   document.addEventListener('rm:rp-cambiado', alCambiarRP);
+  const alCambiarPerfil = async e => {
+    if (!container.isConnected || !lista.isConnected) { document.removeEventListener('rm:perfil-cambiado', alCambiarPerfil); return; }
+    const { jugId, perfil, valor, hex } = e.detail || {};
+    const f1 = f1Map[jugId]; if (!f1) return;
+    f1.statusBars = (f1.statusBars || []).map(b => b.label === perfil ? { ...b, value: valor, hex } : b);
+    dibujarCampo();
+    for (const [titulo, js] of Object.entries(sepJugadores)) {
+      if (!js.some(j => j.id === jugId)) continue;
+      const viejo = lista.querySelector(`[data-pl-obs="${CSS.escape(`sep.${titulo}`)}"]`); if (!viejo) continue;
+      viejo.insertAdjacentHTML('afterend', plSeparadorPosicion(c, titulo, js, f1Map));
+      const nuevo = viejo.nextElementSibling; nuevo.dataset.plObs = `sep.${titulo}`; viejo.remove();
+      await aplicarSinFondo(lista); ajustarSlides(lista);
+    }
+  };
+  document.addEventListener('rm:perfil-cambiado', alCambiarPerfil);
   // Símbolos ✔ ▬ ✘ del condicional (alevines/infantiles): el cuarto Condicional del campograma y portadas cambia al momento.
   const alCambiarCBase = async e => {
     if (!container.isConnected || !lista.isConnected) { document.removeEventListener('rm:cbase-cambiado', alCambiarCBase); return; }
@@ -7677,14 +7704,18 @@ function rpAttrs(pl, k) {
   if (!pl?.rpRef) return '<div ';
   return `<div data-rp-edit="${k}" data-rp-ref="${safeText(pl.rpRef)}" data-rp-auto="${safeText(String(pl[k === 'r' ? 'rValueAuto' : 'pValueAuto'] ?? ''))}" title="Clic para cambiar la nota de ${k === 'r' ? 'Rendimiento' : 'Proyección'}" `;
 }
+// Perfil (Ficha 1, tarjetas del campograma): mismo menú que R/P → data-rp-edit="perfil".
+const perfilAttrs = b => b?.ref ? `data-rp-edit="perfil" data-rp-perfil="${safeText(b.label)}" data-rp-ref="${safeText(b.ref)}" data-rp-auto="${b.auto != null ? fmtNota(b.auto) : ''}" title="Clic para cambiar la nota del perfil" ` : '';
 let rpUltimoArrastre = 0; // tras arrastrar una tarjeta del campograma no se abre el cambio de nota
 // Menú (como el del color forzado): «Media de las encuestas» o «Este número».
 function editarNotaRP(el) {
   if (!puedeEditar('jugadores.fichas') && !puedeEditar('plantillas.pres')) { showError('No tienes permiso para cambiar notas.'); return; }
   const k = el.dataset.rpEdit, [jid, evKey] = el.dataset.rpRef.split('|');
   const j = state.players.find(x => x.id === jid); if (!j) return;
-  const nombre = k === 'r' ? 'Rendimiento' : 'Proyección';
-  const actualM = j.rpManualPorEval?.[evKey]?.[k];
+  const perfil = k === 'perfil' ? el.dataset.rpPerfil : null;
+  const nombre = perfil ? `Perfil ${perfil}` : k === 'r' ? 'Rendimiento' : 'Proyección';
+  const actualM = perfil ? j.perfilManualPorEval?.[evKey]?.[slugify(perfil)] : j.rpManualPorEval?.[evKey]?.[k];
+  const guardar = v => perfil ? guardarNotaPerfil(j, evKey, perfil, v, el.dataset.rpAuto || '', el.dataset.rpRef) : guardarNotaRP(j, evKey, k, v, el.dataset.rpAuto || '', el.dataset.rpRef);
   const auto = el.dataset.rpAuto || '';
   document.querySelectorAll('.rm-menu-rp').forEach(m => m.remove());
   const rc = el.getBoundingClientRect();
@@ -7705,18 +7736,37 @@ function editarNotaRP(el) {
     const t = inp.value.trim().replace(',', '.');
     const v = Number(t);
     if (t === '' || Number.isNaN(v) || v < 0 || v > 5) { showError('Pon un número de 0 a 5.'); inp.focus(); return; }
-    cerrar(); guardarNotaRP(j, evKey, k, v, auto, el.dataset.rpRef);
+    cerrar(); guardar(v);
   };
-  m.querySelector('[data-rp-media]').addEventListener('click', () => { cerrar(); guardarNotaRP(j, evKey, k, null, auto, el.dataset.rpRef); });
+  m.querySelector('[data-rp-media]').addEventListener('click', () => { cerrar(); guardar(null); });
   m.querySelector('[data-rp-ok]').addEventListener('click', aplicarNum);
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') aplicarNum(); if (e.key === 'Escape') cerrar(); });
   document.body.appendChild(m);
   inp.focus(); inp.select();
   setTimeout(() => document.addEventListener('mousedown', fuera, true), 0);
 }
+async function guardarNotaPerfil(j, evKey, perfil, v, auto, ref) {
+  const sk = slugify(perfil), q = `Perfil ${perfil}:`;
+  { const a = j.perfilManualPorEval?.[evKey]?.[sk]; anotarCambio(j, 'j1', v != null ? `${q} ${a != null ? fmtNota(a) : `media (${auto || '—'})`} → ${fmtNota(v)}` : null, q); }
+  const mapa = { ...(j.perfilManualPorEval?.[evKey] || {}) };
+  if (v == null) delete mapa[sk]; else mapa[sk] = Math.round(v * 100) / 100;
+  const hay = Object.keys(mapa).length > 0;
+  const todo = { ...(j.perfilManualPorEval || {}) };
+  if (hay) todo[evKey] = mapa; else delete todo[evKey];
+  j.perfilManualPorEval = todo;
+  const enEstado = state.players.find(x => x.id === j.id); if (enEstado && enEstado !== j) enEstado.perfilManualPorEval = todo;
+  const num = v != null ? v : notaNum(auto), hex = num != null ? hexDeBandas(num) : '#ffffff';
+  document.querySelectorAll(`[data-rp-edit="perfil"][data-rp-ref="${CSS.escape(ref)}"][data-rp-perfil="${CSS.escape(perfil)}"]`).forEach(b => {
+    b.style.background = hex;
+    const n = b.querySelector('.p1-sb-nota'); if (n) n.textContent = num != null ? fmtNota(num) : '';
+  });
+  document.dispatchEvent(new CustomEvent('rm:perfil-cambiado', { detail: { jugId: j.id, perfil, valor: num, hex } }));
+  try { await updateMapEntry('jugadores', j.id, 'perfilManualPorEval', evKey, hay ? mapa : null); showSuccess(v != null ? `Perfil ${perfil}: ${fmtNota(v)}` : `Perfil ${perfil}: media de las encuestas.`); }
+  catch (err) { console.error(err); showError('No se pudo guardar la nota del perfil.'); }
+}
 async function guardarNotaRP(j, evKey, k, v, auto, ref) {
   const jid = j.id, nombre = k === 'r' ? 'Rendimiento' : 'Proyección';
-  { const a = j.rpManualPorEval?.[evKey]?.[k]; anotarCambio(j, 'j1', `${nombre}: ${a != null ? fmtNota(a) : `media (${auto || '—'})`} → ${v != null ? fmtNota(v) : `media (${auto || '—'})`}`); }
+  { const a = j.rpManualPorEval?.[evKey]?.[k]; anotarCambio(j, 'j1', v != null ? `${nombre}: ${a != null ? fmtNota(a) : `media (${auto || '—'})`} → ${fmtNota(v)}` : null, `${nombre}:`); }
   const mapa = { ...(j.rpManualPorEval?.[evKey] || {}) };
   if (v == null) delete mapa[k]; else mapa[k] = Math.round(v * 100) / 100;
   const hay = Object.keys(mapa).length > 0;
