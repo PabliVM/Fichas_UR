@@ -8,7 +8,7 @@ import { watchAuthState, login, logout, resetPassword, tokenActual } from './aut
 import { cargarPerfil, tabsVisibles, nivel, puedeVer, puedeEditar, esSuperadmin, perfilActual, SUBPANTALLAS } from './permisos-service.js';
 import { renderPanelAdmin } from './admin-panel.js';
 import { exportarJugador, borrarJugadorCompleto } from './rgpd.js';
-import { iniciarAuditoria, auditar, exigirDobleFactor, exigirPrivacidad, exigirAcceso, iniciarInactividad, mensajeCierre } from './seguridad.js';
+import { iniciarAuditoria, emailActual, auditar, exigirDobleFactor, exigirPrivacidad, exigirAcceso, iniciarInactividad, mensajeCierre } from './seguridad.js';
 import { leerTablaJugadores, CAMPO_LABEL, descargarPlantilla, campoDeCabecera } from './importar-jugadores.js';
 import { leerFilas, filasDesdeTexto, leerTablaCondicional } from './importar-condicional.js';
 import { abrirEditorFoto } from './foto-editor.js';
@@ -271,7 +271,8 @@ async function anotarCambioYa(j, ficha, texto, quitar = null) {
     const enCache = plantillasCache.find(d => d.id === plantillaDocId(temporada, teamKey))?.observaciones;
     const prev = (enCache && key in enCache ? enCache[key] : obsUltima[memo]) || '';
     const p = perfilActual();
-    const quien = String(p?.nombre || p?.email || '').split('@')[0].trim();
+    // Quién lo cambia: el nombre de su perfil (Super admin › Usuarios); si no tiene, su email sin @….
+    const quien = String(p?.nombre || '').trim() || String(p?.email || emailActual() || '').split('@')[0].trim();
     const linea = !texto ? '' : `${new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })}${quien ? ` · ${quien}` : ''}: ${texto}`;
     const sinDato = l => !quitar || ![].concat(quitar).some(qq => l.replace(/^[^:]*:\s*/, '').startsWith(qq));
     const lineas = String(prev || '').split('\n').filter(l => l.trim() && sinDato(l));

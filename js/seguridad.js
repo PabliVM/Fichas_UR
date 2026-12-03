@@ -34,6 +34,7 @@ const conSalir = el => el.querySelector('[data-seg-salir]')?.addEventListener('c
 // ── REGISTRO DE ACTIVIDAD ─────────────────────────
 let _email = '';
 export function iniciarAuditoria(user) { _email = emailKey(user?.email); }
+export const emailActual = () => _email; // email de quien está conectado
 /** Apunta quién hace qué (entrada, salida, ver pantalla, crear/modificar/borrar…). Nunca bloquea la app. */
 export function auditar(accion, detalle = '') {
   if (!_email) return;
