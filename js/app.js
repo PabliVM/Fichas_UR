@@ -6570,7 +6570,7 @@ function plPortadaGeneral(c, foto) {
     ${plFotoPoligono('right:60px;top:230px;', 1000, 800, [[12, 0], [100, 0], [88, 100], [0, 100]], foto, 'Foto de portada')}
     ${plOro('right:60px;bottom:150px;', 230, 300)}
     ${plPoligono('left:0;bottom:0;', 900, 260, [[0, 0], [100, 0], [94, 100], [0, 100]], c.wine)}
-    <div class="pl-t pl-t-m" style="position:absolute;left:60px;bottom:0;height:260px;display:flex;align-items:center;color:#111;font-style:italic;"><span class="pl-ed" ${plEd('portada.sub')}>${plT('portada.sub', 'Informes\nindividuales')}</span></div>`, c.slate);
+    <div class="pl-t pl-t-m pl-ajustar" style="position:absolute;left:60px;bottom:0;width:760px;height:260px;display:flex;align-items:center;color:#fff;font-style:italic;white-space:pre-line;line-height:1.05;overflow:hidden;"><span class="pl-ed" ${plEd('portada.sub')}>${plT('portada.sub', 'Informes\nindividuales')}</span></div>`, c.slate); // dentro de la franja granate (900 px, con el corte a partir de 846)
 }
 function plPortadaEquipo(c, foto, equipo, temporada) {
   return plSlide(`
@@ -6764,6 +6764,13 @@ function ajustarSlides(root) {
       el.style.fontSize = '';
       let size = parseFloat(getComputedStyle(el).fontSize);
       while (el.scrollWidth > el.clientWidth + 1 && size > 48) { size -= 4; el.style.fontSize = size + 'px'; }
+    });
+    // Textos que deben caber en su caja (ancho y alto), p. ej. «Informes individuales» en la franja granate.
+    sl.querySelectorAll('.pl-ajustar').forEach(el => {
+      el.style.fontSize = '';
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      const t = el.firstElementChild || el;
+      while ((t.scrollWidth > el.clientWidth + 1 || t.scrollHeight > el.clientHeight - 20) && size > 28) { size -= 3; el.style.fontSize = size + 'px'; }
     });
   });
 }
