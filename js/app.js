@@ -199,7 +199,7 @@ function condicionalBaseItems(jugador, evKey) {
 async function guardarCondicionalBase(j, evKey, mapa) {
   { const antes = j.condicionalBasePorEval?.[evKey] || {}, SIM = { ok: '✔', dash: '▬', fail: '✘' };
     const c = CONDICIONAL_BASE.filter(l => (antes[slugify(l)] || '') !== (mapa[slugify(l)] || ''));
-    if (c.length) anotarCambio(j, 'j2', c.map(l => `Condicional ${l}: ${SIM[antes[slugify(l)]] || '—'} → ${SIM[mapa[slugify(l)]] || '—'}`).join(' · ')); }
+    if (c.length) anotarEnTodas(j, ['j2', 'j1'], ['campo', 'sep'], c.map(l => `Condicional ${l}: ${SIM[antes[slugify(l)]] || '—'} → ${SIM[mapa[slugify(l)]] || '—'}`).join(' · ')); }
   const prev = { condicionalBasePorEval: JSON.parse(JSON.stringify(j.condicionalBasePorEval || {})) };
   const todo = { ...(j.condicionalBasePorEval || {}), [evKey]: mapa };
   j.condicionalBasePorEval = todo;
@@ -234,7 +234,7 @@ async function guardarColorForzado(j, evKey, bloque, hex) {
     const B = NOMBRE_BLOQUE_OBS[bloque] || bloque, q = `Círculo ${B}:`;
     const seg = document.querySelector(`[data-circ="${CSS.escape(`${j.id}|${evKey}`)}"] [data-seg="${bloque}"]`);
     const antes = j.fichaColoresForzados?.[evKey]?.[bloque] || (circulosConM && seg?.dataset.m) || seg?.dataset.auto || '';
-    anotarCambio(j, 'j1', hex ? `${q} ${antes ? `${nombreColorObs(antes)} → ` : ''}${nombreColorObs(hex)} (a mano)` : null, [q, `Color ${B} del círculo`]); }
+    anotarEnTodas(j, ['j1', 'j2'], ['campo', 'sep'], hex ? `${q} ${antes ? `${nombreColorObs(antes)} → ` : ''}${nombreColorObs(hex)} (a mano)` : null, [q, `Color ${B} del círculo`]); }
   const mapa = { ...(j.fichaColoresForzados?.[evKey] || {}) };
   if (hex) mapa[bloque] = hex; else delete mapa[bloque];
   const hay = Object.keys(mapa).length > 0;
@@ -290,17 +290,28 @@ async function anotarCambioYa(j, ficha, texto, quitar = null) {
     }
   } catch (err) { console.warn('[Observaciones] No se pudo anotar el cambio:', err); }
 }
-// También en la diapositiva donde se hizo (mapa, campograma, portada), con el nombre del jugador delante. Al volver a lo automático, se quita de todas.
-function anotarEnDiapositiva(j, origen, texto, quitar) {
+// El mismo comentario en todos los sitios donde se ve el cambio: sus fichas (j1/j2) y las diapositivas del equipo
+// (campograma si está colocado, mapa de nivel R/P, portada de su posición), allí con el nombre del jugador delante.
+// Al volver a lo automático se quita de todos.
+function diapositivasDe(j, tipos) {
+  const teamKey = (plVista.modo === 'pres' && plVista.teamKey) ? plVista.teamKey : j.teamKey;
+  const doc = (plantillasCache || []).find(d => d.id === plantillaDocId(state.season, teamKey));
+  return tipos.flatMap(t => t === 'campo' ? (doc?.campograma?.[j.id] ? ['campo'] : [])
+    : t === 'sep' ? [`sep.${state.positions.find(x => x.key === j.positionKey)?.label || 'Sin posición'}`]
+    : [t]);
+}
+function anotarEnTodas(j, fichas, diapos, texto, quitar = null) {
   const n = nombreVisibleNA(j);
-  if (texto == null) return anotarCambio(j, '*', null, `${n} · ${quitar}`);
-  if (origen && !/^j[12]\./.test(origen)) anotarCambio(j, origen, `${n} · ${texto}`, `${n} · ${quitar}`);
+  const qd = quitar == null ? null : [].concat(quitar).map(q => `${n} · ${q}`);
+  fichas.forEach(f => anotarCambio(j, f, texto, quitar));
+  if (texto == null) { if (qd) anotarCambio(j, '*', null, qd); return; }
+  diapositivasDe(j, diapos).forEach(k => anotarCambio(j, k, `${n} · ${texto}`, qd));
 }
 
 async function guardarNotasManuales(j, evKey, mapa) {
   const antes = { ...(j.fichaNotasManuales?.[evKey] || {}) };
   const cambios = [...new Set([...Object.keys(antes), ...Object.keys(mapa)])].filter(k => antes[k] !== mapa[k]);
-  if (cambios.length) anotarCambio(j, 'j2', cambios.length > 4
+  if (cambios.length) anotarEnTodas(j, ['j2', 'j1'], ['campo', 'sep'], cambios.length > 4
     ? `${cambios.length} notas M cambiadas (${[...new Set(cambios.map(k => NOMBRE_BLOQUE_OBS[k.split('|')[0]] || k.split('|')[0]))].join(', ')})`
     : cambios.map(k => `Nota M ${k.split('|')[1] || k}: ${antes[k] != null ? fmtNota(antes[k]) : '—'} → ${mapa[k] != null ? fmtNota(mapa[k]) : '—'}`).join(' · '));
   const hay = Object.keys(mapa).length > 0;
@@ -7765,7 +7776,7 @@ function editarNotaRP(el) {
 async function guardarNotaPerfil(j, evKey, perfil, v, auto, ref, origen = null) {
   const sk = slugify(perfil), q = `Perfil ${perfil}:`;
   { const a = j.perfilManualPorEval?.[evKey]?.[sk], t = v != null ? `${q} ${a != null ? fmtNota(a) : `media (${auto || '—'})`} → ${fmtNota(v)}` : null;
-    anotarCambio(j, 'j1', t, q); anotarEnDiapositiva(j, origen, t, q); }
+    anotarEnTodas(j, ['j1'], ['campo', 'sep'], t, q); }
   const mapa = { ...(j.perfilManualPorEval?.[evKey] || {}) };
   if (v == null) delete mapa[sk]; else mapa[sk] = Math.round(v * 100) / 100;
   const hay = Object.keys(mapa).length > 0;
@@ -7785,7 +7796,7 @@ async function guardarNotaPerfil(j, evKey, perfil, v, auto, ref, origen = null) 
 async function guardarNotaRP(j, evKey, k, v, auto, ref, origen = null) {
   const jid = j.id, nombre = k === 'r' ? 'Rendimiento' : 'Proyección';
   { const a = j.rpManualPorEval?.[evKey]?.[k], t = v != null ? `${nombre}: ${a != null ? fmtNota(a) : `media (${auto || '—'})`} → ${fmtNota(v)}` : null;
-    anotarCambio(j, 'j1', t, `${nombre}:`); anotarEnDiapositiva(j, origen, t, `${nombre}:`); }
+    anotarEnTodas(j, ['j1'], ['campo', 'sep', k === 'r' ? 'mapa-r' : 'mapa-p'], t, `${nombre}:`); }
   const mapa = { ...(j.rpManualPorEval?.[evKey] || {}) };
   if (v == null) delete mapa[k]; else mapa[k] = Math.round(v * 100) / 100;
   const hay = Object.keys(mapa).length > 0;
