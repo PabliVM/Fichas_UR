@@ -195,7 +195,7 @@ function centerFichaCircle(root) {
 
 // ── BLOQUE CON RADAR (mental / técnico / táctico) ──
 
-function buildRatedBlock({ title, rp, items, side, bands, blockKey, pos, ref, manualVals }) {
+function buildRatedBlock({ title, rp, items, side, bands, blockKey, pos, ref, manualVals, circId }) {
   const avg = blockAvg({ rp, items });
   const avgColor = avg != null ? (scoreColor(avg, bands) || '#ffffff') : null;
   const avgHTML = avg != null ? `<span class="ficha-q-media" style="color:${avgColor};font-weight:800;">${formatNota(avg)}</span>` : '';
@@ -214,7 +214,9 @@ function buildRatedBlock({ title, rp, items, side, bands, blockKey, pos, ref, ma
   const listHTML = items.map(item => {
     const color = scoreColor(item.value, bands); // hex de la banda, o null si no hay dato
     const valueText = item.value == null ? '-' : formatNota(item.value);
-    const style = `style="color:${color || 'rgba(255,255,255,0.5)'}"`;
+    // Clic en la nota: ponerla a mano o volver a la media (menú de app.js, data-rp-edit="item"). A mano: subrayada.
+    const ed = circId ? ` data-rp-edit="item" data-rp-item="${safeText(item.label)}" data-rp-ref="${safeText(circId)}" data-rp-auto="${item.auto != null ? formatNota(item.auto) : ''}" title="${item.mano ? 'Puesta a mano · clic para cambiarla' : 'Clic para ponerla a mano'}"` : '';
+    const style = `${ed} style="color:${color || 'rgba(255,255,255,0.5)'};${circId ? 'cursor:pointer;' : ''}${item.mano ? 'text-decoration:underline;text-decoration-style:dotted;' : ''}"`;
     // Celda junto a la nota automática, para anotar a mano durante la revisión. Se guarda por jugador y evaluación (ver wireNotasManuales) y sale en el PDF.
     const mkey = `${blockKey}|${item.label}`;
     const mv = manualVals?.[mkey];
@@ -681,7 +683,7 @@ export function renderFichaDetalle(container, data, logoPath, bands, pageLabel =
     if (key === 'condicional') {
       return buildCondicionalBlock({ title: BLOCK_TITLES.condicional, rp: blocks.condicional.rp, items: blocks.condicional.items, pos });
     }
-    return buildRatedBlock({ title: BLOCK_TITLES[key], rp: blocks[key].rp, items: blocks[key].items, side: sideForPos(pos), bands, blockKey: key, pos, ref: data.ref?.[key], manualVals: data.manual });
+    return buildRatedBlock({ title: BLOCK_TITLES[key], rp: blocks[key].rp, items: blocks[key].items, side: sideForPos(pos), bands, blockKey: key, pos, ref: data.ref?.[key], manualVals: data.manual, circId: data.circId });
   };
 
   container.innerHTML = `
