@@ -26,8 +26,9 @@ export function preguntasDeCabecera(filasCabecera, headers) {
 function parecido(pregunta, criterio) {
   const cw = [...new Set(palabras(criterio))];
   if (!cw.length) return 0;
-  const qr = new Set(palabras(pregunta).map(raiz));
-  const hit = cw.filter(w => qr.has(raiz(w))).length;
+  const qw = palabras(pregunta), qr = new Set(qw.map(raiz));
+  // Misma raíz, o abreviatura (≥3 letras) del principio de una palabra de la pregunta: «DEF» = defensiva.
+  const hit = cw.filter(w => qr.has(raiz(w)) || (w.length >= 3 && qw.some(q => q.startsWith(w)))).length;
   return hit / cw.length + 0.3 * hit / Math.max(qr.size, 1); // + lo que cubre de la pregunta (desempata)
 }
 
