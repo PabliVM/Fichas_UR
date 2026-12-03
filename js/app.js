@@ -6313,11 +6313,12 @@ function renderPlantillaDatos(container) {
     ${firebaseNotice()}
     <div class="flex gap-8 mb-16" style="align-items:center;flex-wrap:wrap;">
       <button class="btn btn-ghost" id="pl-volver">← Equipos</button>
-      <b>${safeText(t?.label || '')} · ${safeText(plantillaTemporada)}</b>
+      <select class="select btn-print-ficha" id="pl-cambiar-equipo" title="Cambiar de equipo" style="width:auto;font-weight:800;font-size:16px;padding:4px 30px 4px 10px;">${equiposVisibles(plVista.teamKey).map(x => `<option value="${x.key}" ${x.key === plVista.teamKey ? 'selected' : ''}>${safeText(x.label)}</option>`).join('')}</select><b>${safeText(plantillaTemporada)}</b>
       <span class="text-xs text-muted">Los cambios se guardan al salir de la casilla y son los mismos de la ficha del jugador.</span>
     </div>
     ${datosEquipoTablaHTML(plVista.teamKey)}`;
   container.querySelector('#pl-volver').addEventListener('click', () => { plVista = { modo: 'grid', teamKey: null }; renderPanelPlantillas(container); });
+  container.querySelector('#pl-cambiar-equipo')?.addEventListener('change', e => { plVista = { ...plVista, teamKey: e.target.value }; renderPanelPlantillas(container); window.scrollTo(0, 0); });
   wireDatosEquipo(container, () => renderPlantillaDatos(container));
 }
 
@@ -6909,7 +6910,7 @@ async function renderPlantillaPresentacion(container) {
     <div class="pl-barra mb-16" style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:0 0 10px 10px;">
       <div class="flex gap-8" style="align-items:center;flex-wrap:wrap;">
         <button class="btn btn-ghost btn-sm" id="pl-volver">← Equipos</button>
-        <b style="font-size:16px;">${safeText(t?.label || '')}</b>
+        <select class="select btn-print-ficha" id="pl-cambiar-equipo" title="Cambiar de equipo" style="width:auto;font-weight:800;font-size:16px;padding:4px 30px 4px 10px;">${equiposVisibles(plVista.teamKey).map(x => `<option value="${x.key}" ${x.key === plVista.teamKey ? 'selected' : ''}>${safeText(x.label)}</option>`).join('')}</select>
         <span class="text-sm text-muted">${safeText(temporada)} · ${jugs.length} jugadores</span>
         <label class="text-xs text-muted" for="pl-eval" style="margin-left:8px;">Evaluación</label>
         <select class="select btn-print-ficha" id="pl-eval" style="width:auto;min-width:200px;" title="La misma evaluación para todos los jugadores del equipo"><option>Cargando…</option></select>
@@ -6955,6 +6956,7 @@ async function renderPlantillaPresentacion(container) {
     </div>
     <div id="pl-pres-lista"></div>`;
   container.querySelector('#pl-volver').addEventListener('click', () => { plVista = { modo: 'grid', teamKey: null }; renderPanelPlantillas(container); });
+  container.querySelector('#pl-cambiar-equipo')?.addEventListener('change', e => { plVista = { ...plVista, teamKey: e.target.value }; renderPanelPlantillas(container); window.scrollTo(0, 0); });
   container.querySelector('#pl-opciones').addEventListener('toggle', e => { plOpcionesAbiertas = e.target.open; });
   container.querySelector('#pl-ref').addEventListener('change', e => { plRefModo = e.target.value; renderPlantillaPresentacion(container); });
   container.querySelector('#pl-notas-portada').addEventListener('change', e => { try { localStorage.setItem('rm-pl-notas-portada', e.target.checked ? '1' : '0'); } catch {} renderPlantillaPresentacion(container); });
