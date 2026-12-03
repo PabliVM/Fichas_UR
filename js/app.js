@@ -230,8 +230,11 @@ const hexDeBandas = m => (m == null ? '#ffffff' : ([...(state.scoreBands || [])]
 // Color forzado de un cuarto del círculo (clic en el círculo de la Ficha 2): jugadores/{id}.fichaColoresForzados[evaluación] = { bloque: '#hex' }.
 // Manda sobre las notas M y las medias, en todas las fichas y diapositivas de ese jugador y evaluación.
 async function guardarColorForzado(j, evKey, bloque, hex) {
-  { const q = `Color ${NOMBRE_BLOQUE_OBS[bloque] || bloque} del círculo`;
-    anotarCambio(j, 'j1', hex ? `${q} forzado a ${nombreColorObs(hex)}` : null, q); }
+  { // «Círculo Condicional: amarillo → verde (a mano)»; el color de antes, el que se veía (forzado, M o el de la media).
+    const B = NOMBRE_BLOQUE_OBS[bloque] || bloque, q = `Círculo ${B}:`;
+    const seg = document.querySelector(`[data-circ="${CSS.escape(`${j.id}|${evKey}`)}"] [data-seg="${bloque}"]`);
+    const antes = j.fichaColoresForzados?.[evKey]?.[bloque] || (circulosConM && seg?.dataset.m) || seg?.dataset.auto || '';
+    anotarCambio(j, 'j1', hex ? `${q} ${antes ? `${nombreColorObs(antes)} → ` : ''}${nombreColorObs(hex)} (a mano)` : null, [q, `Color ${B} del círculo`]); }
   const mapa = { ...(j.fichaColoresForzados?.[evKey] || {}) };
   if (hex) mapa[bloque] = hex; else delete mapa[bloque];
   const hay = Object.keys(mapa).length > 0;
@@ -270,7 +273,7 @@ async function anotarCambioYa(j, ficha, texto, quitar = null) {
     const p = perfilActual();
     const quien = String(p?.nombre || p?.email || '').split('@')[0].trim();
     const linea = !texto ? '' : `${new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })}${quien ? ` · ${quien}` : ''}: ${texto}`;
-    const sinDato = l => !quitar || !l.replace(/^[^:]*:\s*/, '').startsWith(quitar);
+    const sinDato = l => !quitar || ![].concat(quitar).some(qq => l.replace(/^[^:]*:\s*/, '').startsWith(qq));
     const lineas = String(prev || '').split('\n').filter(l => l.trim() && sinDato(l));
     if (texto) lineas.push(linea);
     const val = lineas.join('\n');
