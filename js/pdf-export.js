@@ -155,7 +155,7 @@ export async function capturarMiniatura(el, ancho = 520) {
   return canvas.toDataURL('image/jpeg', 0.6);
 }
 
-export async function exportFichasAsPDF(fichaEls, filename = 'fichas-jugador.pdf', onProgreso = null) {
+export async function exportFichasAsPDF(fichaEls, filename = 'fichas-jugador.pdf', onProgreso = null, notas = []) {
   await ensurePdfLibs();
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -171,15 +171,21 @@ export async function exportFichasAsPDF(fichaEls, filename = 'fichas-jugador.pdf
     // Pie pequeño con la fecha de la EVALUACIÓN (no la de impresión): texto en data-pie del elemento o de un ancestro.
     const pie = fichaEls[i].dataset?.pie || fichaEls[i].closest?.('[data-pie]')?.dataset.pie || '';
     const pieH = pie ? 5 : 0;
+    // Observaciones de la hoja (opcional): texto debajo de la imagen, que se encoge para dejarles sitio.
+    // La letra estándar del PDF no tiene →, — ni ✔ ▬ ✘: se cambian por equivalentes (si no, el texto sale roto).
+    const nota = String(notas[i] || '').trim().replace(/→/g, '->').replace(/[—–]/g, '-').replace(/✔/g, 'OK').replace(/✘/g, 'X').replace(/▬/g, '=').replace(/[^\x00-\xFF\n]/g, '');
+    doc.setFontSize(8);
+    const lineasNota = nota ? doc.splitTextToSize(`Observaciones: ${nota}`, pageW - 4).slice(0, 14) : [];
+    const notaH = lineasNota.length ? lineasNota.length * 3.4 + 3 : 0;
     const imgRatio = canvas.width / canvas.height;
     let w = pageW;
     let h = w / imgRatio;
-    if (h > pageH - pieH) {
-      h = pageH - pieH;
+    if (h > pageH - pieH - notaH) {
+      h = pageH - pieH - notaH;
       w = h * imgRatio;
     }
     const x = (297 - w) / 2;
-    const y = (210 - pieH - h) / 2;
+    const y = (210 - pieH - notaH - h) / 2;
     if (i > 0) doc.addPage('a4', 'landscape');
     if (pie) {
       doc.setFontSize(7); doc.setTextColor(90, 100, 110);
@@ -188,6 +194,7 @@ export async function exportFichasAsPDF(fichaEls, filename = 'fichas-jugador.pdf
     // JPEG, no PNG: con PNG a este tamaño el PDF salía de ~144MB y muchos visores no lo aguantan.
     // JPEG calidad 0.92 se ve igual y pesa un par de MB por página.
     doc.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', x, y, w, h);
+    if (lineasNota.length) { doc.setFontSize(8); doc.setTextColor(30, 41, 59); doc.text(lineasNota, marginMm + 2, y + h + 4); }
     canvas.width = 0; canvas.height = 0; // libera la memoria del lienzo (con muchas hojas, el navegador acababa dando hojas en blanco)
   }
   doc.save(filename);
@@ -197,7 +204,7 @@ export async function exportFichasAsPDF(fichaEls, filename = 'fichas-jugador.pdf
  * Las mismas hojas que el PDF, en un PowerPoint: una diapositiva por hoja, como imagen (se ve igual que en la app;
  * el texto no se edita en PowerPoint).
  */
-export async function exportFichasAsPPTX(fichaEls, filename = 'fichas.pptx', onProgreso = null) {
+export async function exportFichasAsPPTX(fichaEls, filename = 'fichas.pptx', onProgreso = null, notas = []) {
   await ensurePdfLibs();
   if (!window.PptxGenJS) await loadScriptOnce(CDN.pptx);
   const pptx = new window.PptxGenJS();
@@ -209,11 +216,16 @@ export async function exportFichasAsPPTX(fichaEls, filename = 'fichas.pptx', onP
     await new Promise(res => setTimeout(res, 0));
     const canvas = await capturarFicha(fichaEls[i]);
     const r = canvas.width / canvas.height;
+    const nota = String(notas[i] || '').trim(), notaH = nota ? 1.3 : 0; // pulgadas para las observaciones
     let w = W, h = W / r;
-    if (h > H) { h = H; w = H * r; }
+    if (h > H - notaH) { h = H - notaH; w = h * r; }
     const slide = pptx.addSlide();
     slide.background = { color: '24313D' };
-    slide.addImage({ data: canvas.toDataURL('image/jpeg', 0.92), x: (W - w) / 2, y: (H - h) / 2, w, h });
+    slide.addImage({ data: canvas.toDataURL('image/jpeg', 0.92), x: (W - w) / 2, y: (H - notaH - h) / 2, w, h });
+    if (nota) {
+      slide.addText(`Observaciones: ${nota}`, { x: 0.2, y: H - notaH, w: W - 0.4, h: notaH - 0.05, fontSize: 10, color: 'FFFFFF', valign: 'top', fit: 'shrink' });
+      slide.addNotes(nota);
+    }
     canvas.width = 0; canvas.height = 0;
   }
   await pptx.writeFile({ fileName: filename });

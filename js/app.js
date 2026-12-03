@@ -6668,6 +6668,27 @@ function plPlanesAccion(c, tLabel, titulo, filas) {
     }).join('')}`, c.slate)).join('');
 }
 
+// Última diapositiva: historial de todas las observaciones de la presentación (qué, a quién, quién y cuándo).
+// filas: [{ fecha, quien, donde, jugador, texto }]. 16 por diapositiva.
+function plHistorial(c, tLabel, temporada, filas) {
+  const POR = 16, pags = [];
+  for (let i = 0; i < Math.max(1, filas.length); i += POR) pags.push(filas.slice(i, i + POR));
+  const th = 'padding:10px 14px;text-align:left;font:800 22px system-ui,sans-serif;color:#fff;background:#14306e;';
+  const td = 'padding:9px 14px;font:500 21px/1.3 system-ui,sans-serif;color:#fff;border-bottom:1px solid rgba(255,255,255,.15);vertical-align:top;';
+  return pags.map((pag, ip) => plSlide(`
+    <div style="position:absolute;left:0;top:0;width:100%;height:120px;background:${PL_ORO_SOLIDO};display:flex;align-items:center;justify-content:center;">
+      <span class="pl-t" style="font-size:52px;color:#fff;">HISTORIAL DE CAMBIOS · ${safeText(String(tLabel || '').toUpperCase())}</span></div>
+    <div style="position:absolute;left:40px;top:136px;font:700 24px system-ui,sans-serif;color:rgba(255,255,255,.75);">${safeText(temporada)} · ${filas.length} ${filas.length === 1 ? 'anotación' : 'anotaciones'}${pags.length > 1 ? ` · ${ip + 1}/${pags.length}` : ''}</div>
+    ${plCrest('right:24px;top:132px;width:90px;height:90px;')}
+    <div style="position:absolute;left:40px;right:40px;top:200px;">
+      ${!filas.length ? '<div style="font:600 30px system-ui,sans-serif;color:rgba(255,255,255,.6);margin-top:40px;">Sin observaciones todavía.</div>' : `
+      <table style="width:100%;border-collapse:collapse;">
+        <thead><tr><th style="${th}width:150px;">Fecha</th><th style="${th}width:300px;">Jugador</th><th style="${th}width:250px;">Dónde</th><th style="${th}">Cambio / comentario</th><th style="${th}width:220px;">Quién</th></tr></thead>
+        <tbody>${pag.map(f => `<tr><td style="${td}white-space:nowrap;">${safeText(f.fecha || '')}</td><td style="${td}font-weight:700;">${safeText(f.jugador || '—')}</td><td style="${td}">${safeText(f.donde)}</td><td style="${td}">${safeText(f.texto)}</td><td style="${td}">${safeText(f.quien || '')}</td></tr>`).join('')}</tbody>
+      </table>`}
+    </div>`, c.slate)).join('');
+}
+
 function plSeparadorPosicion(c, titulo, jugadores, f1Map) {
   const n = jugadores.length;
   // Opción "Notas en las portadas": cada jugador se dibuja como en el campograma (donut, notas R/P y 3 perfiles).
@@ -7076,6 +7097,7 @@ async function renderPlantillaPresentacion(container) {
     if (!container.isConnected || !lista.isConnected) { document.removeEventListener('rm:obs-auto', alObsAuto); return; }
     const { teamKey, key, val } = e.detail || {}; if (teamKey !== plVista.teamKey) return;
     plObs = { ...plObs, [key]: val };
+    document.dispatchEvent(new CustomEvent('rm:obs-cambiada'));
     lista.querySelectorAll(`[data-pl-obs-key="${CSS.escape(key)}"]`).forEach(ta => { if (document.activeElement !== ta) ta.value = val; });
   };
   document.addEventListener('rm:obs-auto', alObsAuto);
@@ -7085,6 +7107,7 @@ async function renderPlantillaPresentacion(container) {
     if (val === (plObs[key] || '')) return;
     const next = { ...plObs }; if (val) next[key] = val; else delete next[key];
     plObs = next;
+    document.dispatchEvent(new CustomEvent('rm:obs-cambiada'));
     try { await guardarPlantillaEntrada(temporada, plVista.teamKey, 'observaciones', key, val); }
     catch (err) { console.error(err); showError('No se pudieron guardar las observaciones.'); }
   });
@@ -7497,6 +7520,35 @@ async function renderPlantillaPresentacion(container) {
     obsMontar(); ajustarSlides(lista);
   };
   dibujarPlanes();
+  // Historial (última diapositiva): todas las observaciones, una fila por anotación.
+  const histHost = document.createElement('div');
+  lista.appendChild(histHost);
+  const dondeDe = key => {
+    const id = key.replace(/^j[12]\./, '').split('.')[0], j = state.players.find(x => x.id === id);
+    if (/^j[12]\./.test(key)) return { donde: key.startsWith('j1') ? 'Ficha 1' : 'Ficha 2', jugador: j ? nombreVisibleNA(j) : '' };
+    if (key === 'campo') return { donde: 'Campograma' };
+    if (key.startsWith('mapa-')) return { donde: `Mapa de nivel (${key.endsWith('p') ? 'Proyección' : 'Rendimiento'})` };
+    if (key.startsWith('sep.')) return { donde: `Portada ${plPlural(key.slice(4))}` };
+    if (key.startsWith('planes.')) return { donde: 'Planes de acción' };
+    if (key === 'portada') return { donde: 'Portada' };
+    return { donde: key };
+  };
+  const filasHistorial = () => {
+    const out = [];
+    Object.entries(plObs).forEach(([key, txt]) => String(txt || '').split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+      const m = l.match(/^(\d{2}\/\d{2}\/\d{4})(?:\s*·\s*([^:]+?))?\s*:\s*(.*)$/);
+      const d = dondeDe(key);
+      let texto = m ? m[3] : l, jugador = d.jugador || '';
+      const conNombre = !jugador && texto.match(/^([^·:]+?) · (.*)$/); // en diapositivas: «Nombre · cambio»
+      if (conNombre) { jugador = conNombre[1]; texto = conNombre[2]; }
+      out.push({ fecha: m ? m[1] : '', quien: m ? (m[2] || '') : '', donde: d.donde, jugador, texto });
+    }));
+    const n = f => { const [dd, mm, aa] = (f.fecha || '').split('/'); return aa ? `${aa}${mm}${dd}` : '0'; };
+    return out.sort((a, b) => n(a).localeCompare(n(b)));
+  };
+  const dibujarHistorial = () => { histHost.innerHTML = plHistorial(c, t?.label || '', temporada, filasHistorial()); histHost.querySelectorAll('.pl-frame').forEach(f => { f.dataset.plHist = '1'; }); ajustarSlides(lista); };
+  dibujarHistorial();
+  document.addEventListener('rm:obs-cambiada', () => { if (lista.isConnected) dibujarHistorial(); });
   const alGuardarTextos = e => {
     if (!container.isConnected || !lista.isConnected) { document.removeEventListener('rm:textos-guardados', alGuardarTextos); return; }
     if (preps.some(x => x.j.id === e.detail?.jugId)) dibujarPlanes();
@@ -7565,9 +7617,10 @@ async function renderPlantillaPresentacion(container) {
     { label: 'Campograma', ok: k => k === 'campo' },
     ...grupos.filter(g => g.items.length).map(g => ({ label: plPlural(g.titulo), ok: k => k === `sep.${g.titulo}` })),
     { label: 'Planes de acción', ok: k => k.startsWith('planes.') },
+    { label: 'Historial', ok: k => k === 'hist' },
   ];
   const irA = ok => {
-    const u = [...lista.querySelectorAll('[data-pl-obs]')].find(x => ok(x.dataset.plObs)); if (!u) return;
+    const u = [...lista.querySelectorAll('[data-pl-obs], [data-pl-hist]')].find(x => ok(x.dataset.plObs || 'hist')); if (!u) return;
     if (lista.classList.contains('pl-solo')) mostrar(unidades().indexOf(u)); else u.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const hostSaltos = container.querySelector('#pl-saltos');
@@ -7633,6 +7686,8 @@ async function renderPlantillaPresentacion(container) {
     mostrar(cur + (sig ? 1 : -1));
   });
   lista.tabIndex = -1;
+  // Observaciones de cada hoja (si se eligió imprimirlas en el organizador de páginas).
+  const notasDe = els => els.map(el => (elegirPaginas.conObs ? (plObs[el.closest('[data-pl-obs]')?.dataset.plObs] || '') : ''));
   pdfBtn.addEventListener('click', async () => {
     const evsEq = [...new Map(preps.filter(x => x.prep.evSel?.ev).map(x => [x.prep.evSel.eid, x.prep.evSel.ev])).values()];
     const pieEq = evsEq.length === 1 ? pieEvaluacion(evsEq[0]) : (evsEq.length ? `Evaluaciones: ${evsEq.map(e => [e.temporada, e.nombre].filter(Boolean).join(' · ')).join(' / ')}` : '');
@@ -7641,7 +7696,7 @@ async function renderPlantillaPresentacion(container) {
     if (!els.length) return;
     const elegidas = await elegirPaginas(els, 'PDF'); if (!elegidas) return;
     pdfBtn.disabled = true; pdfBtn.textContent = 'Generando PDF…';
-    try { await exportFichasAsPDF(elegidas, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}.pdf`, (n, tot) => { pdfBtn.textContent = `Generando PDF ${Math.round((n - 1) / tot * 100)}%…`; }); }
+    try { await exportFichasAsPDF(elegidas, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}.pdf`, (n, tot) => { pdfBtn.textContent = `Generando PDF ${Math.round((n - 1) / tot * 100)}%…`; }, notasDe(elegidas)); }
     catch (err) { showError('No se pudo generar el PDF: ' + err.message); }
     finally { pdfBtn.disabled = false; pdfBtn.textContent = '⬇ PDF del equipo'; }
   });
@@ -7650,8 +7705,9 @@ async function renderPlantillaPresentacion(container) {
     const els = [...lista.querySelectorAll('.pl-slide, .p1-detalle, .ficha-detalle')].filter(el => !el.closest('.pl-pendiente'));
     if (!els.length) return;
     const elegidas = await elegirPaginas(els, 'PowerPoint'); if (!elegidas) return;
+    const notasPptx = notasDe(elegidas);
     pptxBtn.disabled = true; pdfBtn.disabled = true;
-    try { await exportFichasAsPPTX(elegidas, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}${evsEq.length === 1 ? '-' + String(evsEq[0].nombre || '').replace(/[^\w-]+/g, '') : ''}.pptx`, (n, tot) => { pptxBtn.textContent = `Generando PowerPoint ${Math.round((n - 1) / tot * 100)}%…`; }); }
+    try { await exportFichasAsPPTX(elegidas, `${plVista.teamKey}-${String(temporada).replace(/\//g, '-')}${evsEq.length === 1 ? '-' + String(evsEq[0].nombre || '').replace(/[^\w-]+/g, '') : ''}.pptx`, (n, tot) => { pptxBtn.textContent = `Generando PowerPoint ${Math.round((n - 1) / tot * 100)}%…`; }, notasPptx); }
     catch (err) { showError('No se pudo generar el PowerPoint: ' + err.message); }
     finally { pptxBtn.disabled = false; pdfBtn.disabled = false; pptxBtn.textContent = '⬇ PowerPoint'; }
   });
@@ -7670,6 +7726,7 @@ function elegirPaginas(els, formato) {
         <b style="font-size:17px;">Organizar páginas · ${formato}</b>
         <span data-cnt style="font-size:13px;opacity:.8;"></span>
         <span style="flex:1;"></span>
+        <label style="font-size:13px;display:flex;align-items:center;gap:6px;margin-right:8px;" title="Debajo de cada diapositiva, su cuadro de observaciones. La de Historial sale siempre que la marques."><input type="checkbox" data-con-obs ${(() => { try { return localStorage.getItem('rm-pdf-obs') === '1'; } catch { return false; } })() ? 'checked' : ''} /> Imprimir las observaciones debajo de cada diapositiva</label>
         <button type="button" data-todas class="btn btn-sm">Marcar todas</button>
         <button type="button" data-ninguna class="btn btn-sm">Desmarcar todas</button>
         <button type="button" data-cancelar class="btn btn-sm">Cancelar</button>
@@ -7712,7 +7769,11 @@ function elegirPaginas(els, formato) {
     ov.querySelector('[data-todas]').addEventListener('click', () => todas(true));
     ov.querySelector('[data-ninguna]').addEventListener('click', () => todas(false));
     ov.querySelector('[data-cancelar]').addEventListener('click', () => cerrar(null));
-    ov.querySelector('[data-ok]').addEventListener('click', () => cerrar(els.filter((_, i) => marcadas[i])));
+    ov.querySelector('[data-ok]').addEventListener('click', () => {
+      elegirPaginas.conObs = ov.querySelector('[data-con-obs]').checked;
+      try { localStorage.setItem('rm-pdf-obs', elegirPaginas.conObs ? '1' : '0'); } catch { /* */ }
+      cerrar(els.filter((_, i) => marcadas[i]));
+    });
     document.addEventListener('keydown', esc);
     contar();
     document.body.appendChild(ov);
