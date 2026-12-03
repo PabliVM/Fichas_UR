@@ -24,11 +24,18 @@ export const emailKey = email => String(email || '').trim().toLowerCase();
 
 export async function cargarPerfil(user) {
   _super = isFirebaseUnconfigured() || SUPERADMIN_EMAILS.includes(emailKey(user?.email));
-  _perfil = null;
-  if (_super) return;
-  try { _perfil = await readDocument('usuarios', emailKey(user.email)); }
+  _perfil = null; _nombre = '';
+  if (_super) { // el super admin no usa perfil para permisos, pero sí su nombre (firma de las observaciones)
+    if (!isFirebaseUnconfigured()) { try { _nombre = String((await readDocument('usuarios', emailKey(user.email)))?.nombre || '').trim(); } catch { /* sin ficha */ } }
+    return;
+  }
+  try { _perfil = await readDocument('usuarios', emailKey(user.email)); _nombre = String(_perfil?.nombre || '').trim(); }
   catch (err) { console.error('[Permisos] No se pudo leer el perfil:', err); }
 }
+let _nombre = '';
+/** Nombre del usuario conectado (Super admin › Usuarios, o «Tu nombre» para el super admin). */
+export const nombrePropio = () => _nombre;
+export const setNombrePropio = n => { _nombre = String(n || '').trim(); if (_perfil) _perfil.nombre = _nombre; };
 
 export const esSuperadmin = () => _super;
 /** Perfil del usuario actual (usuarios/{email}); null para el super admin. */
