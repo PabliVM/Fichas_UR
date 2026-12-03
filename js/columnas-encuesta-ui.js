@@ -97,13 +97,18 @@ export function renderColumnasEncuesta(container) {
       [14, 'Circulación', /circulaci|continuidad/], [15, 'Pase largo', /pase largo/], [16, 'Juego interior', /interior/],
       [17, 'Bajo presión', /presion|asociativ/], [18, 'Lectura / iniciar ofensivas', /lectura|iniciar|timing/],
     ];
+    const perf = sch.perfiles || [];
+    const PERF = [[4, 'Dominador de área', /dominador|area/], [5, 'Juego con los pies', /pies/], [6, 'Acción bajo palos', /palos/]];
     const usados = new Set(), asign = {}, faltan = [];
+    const usadosP = new Set();
+    PERF.forEach(([n, et, re]) => { const c = perf.find(t => !usadosP.has(t) && re.test(nrm(t))); if (c) { usadosP.add(c); asign[n] = c; } else faltan.push(`${n} (${et})`); });
     PREG.forEach(([n, et, re]) => { const c = tact.find(t => !usados.has(t) && re.test(nrm(t))); if (c) { usados.add(c); asign[n] = c; } else faltan.push(`${n} (${et})`); });
     const resumen = Object.keys(asign).sort((x, y) => x - y).map(n => `${n} → ${asign[n]}`).join('\n');
     if (!confirm(`¿Poner las columnas de ${state.positions.find(p => p.key === cePos)?.label || cePos} con el formato de la encuesta de porteros?\n\n${resumen}${faltan.length ? `\n\n⚠ No encuentro en el Táctico: ${faltan.join(', ')} (elígelas a mano en la tabla).` : ''}\n\n33-36: inteligencia táctica, perfil físico, perfil condicional, maduración · sin preguntas técnicas.`)) return;
     const todo = JSON.parse(JSON.stringify(state.columnasEncuesta || {}));
     const o = {};
-    for (let n = 7; n <= 18; n++) o[n] = asign[n] ? { nombre: asign[n], destino: asign[n] } : { nombre: '', destino: '' };
+    o[1] = { nombre: 'Fecha y hora', destino: '@fecha' }; o[2] = { nombre: 'Evaluador', destino: '@evaluador' }; o[3] = { nombre: 'Jugador', destino: '@jugador' };
+    for (let n = 4; n <= 18; n++) if (asign[n]) o[n] = { nombre: asign[n], destino: asign[n] }; // las que no encuentra se quedan como estaban
     o[32] = { nombre: 'Perfil técnico', destino: '@x_ptec' };
     o[33] = { nombre: 'Inteligencia táctica', destino: '@x_intel' };
     o[34] = { nombre: 'Perfil físico', destino: '@x_pfis' };

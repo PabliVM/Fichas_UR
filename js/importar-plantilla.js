@@ -116,5 +116,9 @@ export function mapeoPorDefecto(state, positionKey, nCols) {
     if (!c.destino || c.num > nCols) return;
     mapping[`Columna ${c.num}`] = c.destino;
   });
+  // Sin columna de fecha / evaluador / jugador: las 3 primeras (así vienen siempre las encuestas).
+  [['@fecha', 1], ['@evaluador', 2], ['@jugador', 3]].forEach(([d, n]) => {
+    if (n <= nCols && !Object.values(mapping).includes(d) && !mapping[`Columna ${n}`]) mapping[`Columna ${n}`] = d;
+  });
   return mapping;
 }
