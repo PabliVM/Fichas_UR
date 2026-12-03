@@ -930,7 +930,9 @@ function buildResumenImportHTML(r) {
 
   const cambiosHTML = r.conCambios.length ? `
     <div class="mb-16">
-      <div class="text-xs text-muted mb-8" style="font-weight:700;text-transform:uppercase;">Existentes con valores distintos (${r.conCambios.length}) — por defecto se mantiene el existente</div>
+      <div class="flex gap-8 mb-8" style="align-items:center;flex-wrap:wrap;"><div class="text-xs text-muted" style="font-weight:700;text-transform:uppercase;">Existentes con valores distintos (${r.conCambios.length}) — por defecto se mantiene el existente</div>
+        <button type="button" class="btn btn-sm" id="import-sustituir-todos" title="Pone «Sustituir por el nuevo» en todas las filas (p. ej. al reimportar con las columnas corregidas)">Sustituir todos por el nuevo</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="import-mantener-todos">Mantener todos</button></div>
       <table class="table table-compact">
         <thead><tr><th>Jugador (archivo)</th><th>Evaluador</th><th>Decisión</th></tr></thead>
         <tbody>
@@ -1316,6 +1318,10 @@ function renderRegistroSub(container) {
     procesarImport(container);
   });
 
+  [['#import-sustituir-todos', 'reemplazar'], ['#import-mantener-todos', 'mantener']].forEach(([sel, v]) => container.querySelector(sel)?.addEventListener('click', () => {
+    regImport.resultado.conCambios.forEach(f => { regImport.decisiones[f.rowKey] = v; });
+    container.querySelectorAll('[data-decision]').forEach(s2 => { s2.value = v; });
+  }));
   container.querySelectorAll('[data-decision]').forEach(sel => {
     sel.addEventListener('change', () => { regImport.decisiones[sel.dataset.decision] = sel.value; });
   });
