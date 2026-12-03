@@ -266,23 +266,35 @@ async function anotarCambioYa(j, ficha, texto, quitar = null) {
     const teamKey = (plVista.modo === 'pres' && plVista.teamKey) ? plVista.teamKey : j.teamKey;
     if (!teamKey) return;
     await ensurePlantillas();
-    const temporada = state.season, key = `${ficha}.${j.id}`;
-    const memo = `${temporada}|${teamKey}|${key}`;
+    const temporada = state.season;
     const enCache = plantillasCache.find(d => d.id === plantillaDocId(temporada, teamKey))?.observaciones;
-    const prev = (enCache && key in enCache ? enCache[key] : obsUltima[memo]) || '';
+    const prevDe = key => (enCache && key in enCache ? enCache[key] : obsUltima[`${temporada}|${teamKey}|${key}`]) || '';
+    // ficha: 'j1' / 'j2' = su ficha; otra clave = esa diapositiva (campo, mapa-r, sep.…); '*' = todas las diapositivas (solo para quitar).
+    const claves = ficha === '*'
+      ? [...new Set([...Object.keys(enCache || {}), ...Object.keys(obsUltima).filter(m => m.startsWith(`${temporada}|${teamKey}|`)).map(m => m.split('|')[2])])].filter(k => !/^j[12]\./.test(k))
+      : [/^j[12]$/.test(ficha) ? `${ficha}.${j.id}` : ficha];
     const p = perfilActual();
     // Quién lo cambia: el nombre de su perfil (Super admin › Usuarios); si no tiene, su email sin @….
     const quien = nombrePropio() || String(p?.nombre || '').trim() || String(p?.email || emailActual() || '').split('@')[0].trim();
     const linea = !texto ? '' : `${new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })}${quien ? ` · ${quien}` : ''}: ${texto}`;
     const sinDato = l => !quitar || ![].concat(quitar).some(qq => l.replace(/^[^:]*:\s*/, '').startsWith(qq));
-    const lineas = String(prev || '').split('\n').filter(l => l.trim() && sinDato(l));
-    if (texto) lineas.push(linea);
-    const val = lineas.join('\n');
-    if (val === prev) return;
-    await guardarPlantillaEntrada(temporada, teamKey, 'observaciones', key, val);
-    obsUltima[memo] = val;
-    document.dispatchEvent(new CustomEvent('rm:obs-auto', { detail: { teamKey, key, val } }));
+    for (const key of claves) {
+      const prev = prevDe(key);
+      const lineas = String(prev || '').split('\n').filter(l => l.trim() && sinDato(l));
+      if (texto) lineas.push(linea);
+      const val = lineas.join('\n');
+      if (val === prev) continue;
+      await guardarPlantillaEntrada(temporada, teamKey, 'observaciones', key, val);
+      obsUltima[`${temporada}|${teamKey}|${key}`] = val;
+      document.dispatchEvent(new CustomEvent('rm:obs-auto', { detail: { teamKey, key, val } }));
+    }
   } catch (err) { console.warn('[Observaciones] No se pudo anotar el cambio:', err); }
+}
+// También en la diapositiva donde se hizo (mapa, campograma, portada), con el nombre del jugador delante. Al volver a lo automático, se quita de todas.
+function anotarEnDiapositiva(j, origen, texto, quitar) {
+  const n = nombreVisibleNA(j);
+  if (texto == null) return anotarCambio(j, '*', null, `${n} · ${quitar}`);
+  if (origen && !/^j[12]\./.test(origen)) anotarCambio(j, origen, `${n} · ${texto}`, `${n} · ${quitar}`);
 }
 
 async function guardarNotasManuales(j, evKey, mapa) {
@@ -7719,7 +7731,8 @@ function editarNotaRP(el) {
   const perfil = k === 'perfil' ? el.dataset.rpPerfil : null;
   const nombre = perfil ? `Perfil ${perfil}` : k === 'r' ? 'Rendimiento' : 'Proyección';
   const actualM = perfil ? j.perfilManualPorEval?.[evKey]?.[slugify(perfil)] : j.rpManualPorEval?.[evKey]?.[k];
-  const guardar = v => perfil ? guardarNotaPerfil(j, evKey, perfil, v, el.dataset.rpAuto || '', el.dataset.rpRef) : guardarNotaRP(j, evKey, k, v, el.dataset.rpAuto || '', el.dataset.rpRef);
+  const origen = el.closest('[data-pl-obs]')?.dataset.plObs || null; // diapositiva donde se cambia
+  const guardar = v => perfil ? guardarNotaPerfil(j, evKey, perfil, v, el.dataset.rpAuto || '', el.dataset.rpRef, origen) : guardarNotaRP(j, evKey, k, v, el.dataset.rpAuto || '', el.dataset.rpRef, origen);
   const auto = el.dataset.rpAuto || '';
   document.querySelectorAll('.rm-menu-rp').forEach(m => m.remove());
   const rc = el.getBoundingClientRect();
@@ -7749,9 +7762,10 @@ function editarNotaRP(el) {
   inp.focus(); inp.select();
   setTimeout(() => document.addEventListener('mousedown', fuera, true), 0);
 }
-async function guardarNotaPerfil(j, evKey, perfil, v, auto, ref) {
+async function guardarNotaPerfil(j, evKey, perfil, v, auto, ref, origen = null) {
   const sk = slugify(perfil), q = `Perfil ${perfil}:`;
-  { const a = j.perfilManualPorEval?.[evKey]?.[sk]; anotarCambio(j, 'j1', v != null ? `${q} ${a != null ? fmtNota(a) : `media (${auto || '—'})`} → ${fmtNota(v)}` : null, q); }
+  { const a = j.perfilManualPorEval?.[evKey]?.[sk], t = v != null ? `${q} ${a != null ? fmtNota(a) : `media (${auto || '—'})`} → ${fmtNota(v)}` : null;
+    anotarCambio(j, 'j1', t, q); anotarEnDiapositiva(j, origen, t, q); }
   const mapa = { ...(j.perfilManualPorEval?.[evKey] || {}) };
   if (v == null) delete mapa[sk]; else mapa[sk] = Math.round(v * 100) / 100;
   const hay = Object.keys(mapa).length > 0;
@@ -7768,9 +7782,10 @@ async function guardarNotaPerfil(j, evKey, perfil, v, auto, ref) {
   try { await updateMapEntry('jugadores', j.id, 'perfilManualPorEval', evKey, hay ? mapa : null); showSuccess(v != null ? `Perfil ${perfil}: ${fmtNota(v)}` : `Perfil ${perfil}: media de las encuestas.`); }
   catch (err) { console.error(err); showError('No se pudo guardar la nota del perfil.'); }
 }
-async function guardarNotaRP(j, evKey, k, v, auto, ref) {
+async function guardarNotaRP(j, evKey, k, v, auto, ref, origen = null) {
   const jid = j.id, nombre = k === 'r' ? 'Rendimiento' : 'Proyección';
-  { const a = j.rpManualPorEval?.[evKey]?.[k]; anotarCambio(j, 'j1', v != null ? `${nombre}: ${a != null ? fmtNota(a) : `media (${auto || '—'})`} → ${fmtNota(v)}` : null, `${nombre}:`); }
+  { const a = j.rpManualPorEval?.[evKey]?.[k], t = v != null ? `${nombre}: ${a != null ? fmtNota(a) : `media (${auto || '—'})`} → ${fmtNota(v)}` : null;
+    anotarCambio(j, 'j1', t, `${nombre}:`); anotarEnDiapositiva(j, origen, t, `${nombre}:`); }
   const mapa = { ...(j.rpManualPorEval?.[evKey] || {}) };
   if (v == null) delete mapa[k]; else mapa[k] = Math.round(v * 100) / 100;
   const hay = Object.keys(mapa).length > 0;
