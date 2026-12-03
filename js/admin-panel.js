@@ -10,11 +10,11 @@
 import { TABS } from './constants.js';
 import { readCollection, saveDocument, deleteDocument, readRecent } from './firebase-service.js';
 import { state, setState } from './state.js';
-import { comprobarRed, reiniciarDobleFactor } from './seguridad.js';
+import { comprobarRed, reiniciarDobleFactor, emailActual } from './seguridad.js';
 import { exportarJugador, borrarJugadorCompleto } from './rgpd.js';
 import { isFirebaseUnconfigured } from './firebase-config.js';
 import { crearCuenta, resetPassword } from './auth-service.js';
-import { NIVELES, SUPERADMIN_EMAILS, SUBPANTALLAS, emailKey, clavesDe, nivelDePerfil, maxNivel } from './permisos-service.js';
+import { NIVELES, SUPERADMIN_EMAILS, SUBPANTALLAS, emailKey, clavesDe, nivelDePerfil, maxNivel, perfilActual } from './permisos-service.js';
 import { showError, showSuccess, safeText } from './utils.js';
 
 const NIVEL_LABEL = { oculta: 'Oculta', ver: 'Ver', editar: 'Editar' };
@@ -172,6 +172,14 @@ async function renderUsuarios(container) {
       .adm-ley{padding:0 5px;border-radius:4px;font-weight:700;}
       .adm-barra{position:sticky;bottom:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:10px 14px;margin-top:12px;background:var(--bg-surface,#fff);border:1px solid var(--border-default);border-radius:10px;box-shadow:0 -4px 16px rgba(15,23,42,.08);}
     </style>
+    ${(() => { // Tu propio nombre (los super admin no salen en la lista): es el que firma las observaciones automáticas.
+      const yo = emailActual(), mio = usuariosCache.find(u => u.id === yo);
+      return yo ? `<div class="card mb-16"><div class="card-body" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <b>Tu nombre</b><span class="text-xs text-muted">${safeText(yo)}</span>
+        <input class="input" type="text" id="adm-mi-nombre" value="${safeText(mio?.nombre || perfilActual()?.nombre || '')}" placeholder="Nombre y apellido" style="max-width:260px;" />
+        <button class="btn btn-primary btn-sm" id="adm-mi-guardar">Guardar</button>
+        <span class="text-xs text-muted">Sale en las observaciones automáticas («fecha · nombre: cambio»).</span></div></div>` : '';
+    })()}
     <div class="adm-wrap">
       <div>
         <div class="mb-16">
@@ -298,6 +306,16 @@ async function renderUsuarios(container) {
     if (fallos.length) showError(`No se pudieron guardar: ${fallos.join(', ')}`);
     else showSuccess('Permisos guardados. Se aplican cuando el usuario recargue la página.');
   }));
+
+  container.querySelector('#adm-mi-guardar')?.addEventListener('click', async () => {
+    const yo = emailActual(), nombre = container.querySelector('#adm-mi-nombre').value.trim();
+    try {
+      await saveDocument('usuarios', yo, { nombre }, { merge: true });
+      const u = usuariosCache.find(x => x.id === yo); if (u) u.nombre = nombre; else usuariosCache.push({ id: yo, nombre });
+      const p = perfilActual(); if (p) p.nombre = nombre;
+      showSuccess('Nombre guardado.');
+    } catch (err) { console.error('[Admin] Mi nombre:', err); showError('No se pudo guardar el nombre.'); }
+  });
 
   container.querySelector('#adm-add').addEventListener('click', async () => {
     const email = emailKey(container.querySelector('#adm-email').value);
