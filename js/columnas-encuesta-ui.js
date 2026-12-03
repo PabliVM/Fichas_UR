@@ -86,15 +86,24 @@ export function renderColumnasEncuesta(container) {
   // Encuesta de porteros (36 columnas, sin preguntas técnicas): 7-13 defensivas, 14-18 ofensivas, 19-22 textos,
   // 23-31 mentales, 32 perfil técnico, 33 inteligencia táctica, 34 perfil físico, 35 perfil condicional, 36 maduración.
   container.querySelector('#ce-porteros')?.addEventListener('click', () => {
+    // Cada columna busca SU pregunta en el Táctico del portero por palabras clave (orden de la encuesta, no el de las casillas).
     const sch = state.criteriaSchemas[cePos] || {};
-    const def = sch.competenciasDefensivas || [], of = sch.competenciasOfensivas || [];
-    if (!confirm(`¿Poner las columnas de ${state.positions.find(p => p.key === cePos)?.label || cePos} con el formato de la encuesta de porteros?\n\n7-13: ${def.length} defensivas · 14-18: ${of.length} ofensivas · 33-36: inteligencia táctica, perfil físico, perfil condicional, maduración · sin preguntas técnicas.`)) return;
+    const tact = sch.tactico || [];
+    const nrm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const PREG = [
+      [7, 'Juego aéreo', /aere/], [8, 'Espalda / divididas', /espalda|dividid/], [9, 'Juego directo', /directo/],
+      [10, 'Bajo palos', /bajo palos/], [12, 'Gestión línea defensiva', /gestion|equilibrio|organiza/], [11, 'Comunicación', /comunicaci|llegada/],
+      [13, 'Balón parado', /balon parado|abp|interpretar/],
+      [14, 'Circulación', /circulaci|continuidad/], [15, 'Pase largo', /pase largo/], [16, 'Juego interior', /interior/],
+      [17, 'Bajo presión', /presion|asociativ/], [18, 'Lectura / iniciar ofensivas', /lectura|iniciar|timing/],
+    ];
+    const usados = new Set(), asign = {}, faltan = [];
+    PREG.forEach(([n, et, re]) => { const c = tact.find(t => !usados.has(t) && re.test(nrm(t))); if (c) { usados.add(c); asign[n] = c; } else faltan.push(`${n} (${et})`); });
+    const resumen = Object.keys(asign).sort((x, y) => x - y).map(n => `${n} → ${asign[n]}`).join('\n');
+    if (!confirm(`¿Poner las columnas de ${state.positions.find(p => p.key === cePos)?.label || cePos} con el formato de la encuesta de porteros?\n\n${resumen}${faltan.length ? `\n\n⚠ No encuentro en el Táctico: ${faltan.join(', ')} (elígelas a mano en la tabla).` : ''}\n\n33-36: inteligencia táctica, perfil físico, perfil condicional, maduración · sin preguntas técnicas.`)) return;
     const todo = JSON.parse(JSON.stringify(state.columnasEncuesta || {}));
     const o = {};
-    if (def.length === 7 && of.length === 5) {
-      def.forEach((c, i) => { o[7 + i] = { nombre: c, destino: c }; });
-      of.forEach((c, i) => { o[14 + i] = { nombre: c, destino: c }; });
-    }
+    for (let n = 7; n <= 18; n++) o[n] = asign[n] ? { nombre: asign[n], destino: asign[n] } : { nombre: '', destino: '' };
     o[32] = { nombre: 'Perfil técnico', destino: '@x_ptec' };
     o[33] = { nombre: 'Inteligencia táctica', destino: '@x_intel' };
     o[34] = { nombre: 'Perfil físico', destino: '@x_pfis' };
