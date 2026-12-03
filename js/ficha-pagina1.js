@@ -169,7 +169,8 @@ function buildStatusBars(bars) {
     <div class="p1-status-bars">
       ${bars.map(b => {
         const nota = typeof b.value === 'number' ? fmtNota(b.value) : '';
-        return `<div class="p1-status-bar" style="background:${b.hex || barColorHex(b.color)}"><span class="p1-sb-label">${safeText(b.label)}</span><span class="p1-sb-nota">${nota}</span></div>`;
+        const ed = b.ref ? ` data-rp-edit="perfil" data-rp-perfil="${safeText(b.label)}" data-rp-ref="${safeText(b.ref)}" data-rp-auto="${b.auto != null ? fmtNota(b.auto) : ''}" title="Clic para cambiar la nota del perfil"` : '';
+        return `<div class="p1-status-bar"${ed} style="background:${b.hex || barColorHex(b.color)};${b.ref ? 'cursor:pointer;' : ''}"><span class="p1-sb-label">${safeText(b.label)}</span><span class="p1-sb-nota">${nota}</span></div>`;
       }).join('')}
     </div>
   `;
